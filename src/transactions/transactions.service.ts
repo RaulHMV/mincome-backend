@@ -20,8 +20,10 @@ import {
 import { NotFoundError, ValidationError } from '../common/errors/api-error';
 import { centsToNumeric, fromCents, toCents } from '../common/money';
 import { toAccountSummary, toCardSummary } from '../common/summaries';
+import type { Page, PageRequest } from '../common/pagination';
 import type {
   CreateTransactionDto,
+  ListTransactionsQuery,
   UpdateTransactionDto,
 } from './dto/transaction.dto';
 import {
@@ -81,6 +83,25 @@ export class TransactionsService {
       throw new NotFoundError();
     }
     return toTransactionDto(view, user.timeZone);
+  }
+
+  async list(
+    user: AuthUser,
+    query: ListTransactionsQuery,
+  ): Promise<Page<TransactionDto>> {
+    const { page, pageSize, type, ...filters } = query;
+    const pageRequest: PageRequest = { page, pageSize };
+    const { rows, total } = await this.transactionsRepository.findPage(
+      user.id,
+      { ...filters, type: type ? FLOW_TYPE_DB[type] : undefined },
+      pageRequest,
+    );
+    return {
+      items: rows.map((row) => toTransactionDto(row, user.timeZone)),
+      page,
+      pageSize,
+      total,
+    };
   }
 
   /**

@@ -34,6 +34,8 @@ jobs:
       COGNITO_CLIENT_IDS: ${{ vars.COGNITO_CLIENT_IDS }}
       WEB_APP_ORIGIN: ${{ vars.WEB_APP_ORIGIN }}
       AI_WRAPPER_ROLE_ARN: ${{ vars.AI_WRAPPER_ROLE_ARN }}
+      AI_FUNCTION_ARN: ${{ vars.AI_FUNCTION_ARN }}
+      DATABASE_USER: ${{ vars.DATABASE_USER }}
       IDEMPOTENCY_KEYS_SECRET_ARN: ${{ vars.IDEMPOTENCY_KEYS_SECRET_ARN }}
       ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
     steps:
@@ -74,6 +76,8 @@ jobs:
               "CognitoClientIds=$COGNITO_CLIENT_IDS" \
               "WebAppOrigin=$WEB_APP_ORIGIN" \
               "AiWrapperRoleArn=$AI_WRAPPER_ROLE_ARN" \
+              "AiFunctionArn=$AI_FUNCTION_ARN" \
+              "DatabaseUser=${DATABASE_USER:-mincome_app}" \
               "IdempotencyKeysSecretArn=$IDEMPOTENCY_KEYS_SECRET_ARN" \
               "AlarmEmail=$ALARM_EMAIL"
 

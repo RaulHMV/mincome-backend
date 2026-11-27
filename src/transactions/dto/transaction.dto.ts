@@ -5,6 +5,7 @@ import {
   categoryIdSchema,
   isoDateSchema,
   optionalText,
+  paginationQuerySchema,
   requiredText,
   timeSchema,
   uuidSchema,
@@ -42,3 +43,30 @@ export const updateTransactionSchema = z.object(transactionFields).partial();
 
 export type CreateTransactionDto = z.infer<typeof createTransactionSchema>;
 export type UpdateTransactionDto = z.infer<typeof updateTransactionSchema>;
+
+/** GET /transactions: filtros opcionales, todos combinables. */
+export const listTransactionsQuerySchema = paginationQuerySchema
+  .extend({
+    from: isoDateSchema.optional(),
+    to: isoDateSchema.optional(),
+    type: z.enum(FlowType, { error: 'Usa income o expense' }).optional(),
+    categoryId: z.coerce
+      .number({ error: 'Identificador inválido' })
+      .pipe(categoryIdSchema)
+      .optional(),
+    accountId: uuidSchema.optional(),
+    cardId: uuidSchema.optional(),
+    /** Busca en concepto, comercio y notas. */
+    search: z
+      .string()
+      .trim()
+      .max(100, { error: 'Máximo 100 caracteres' })
+      .transform((value) => (value === '' ? undefined : value))
+      .optional(),
+  })
+  .refine((query) => !query.from || !query.to || query.from <= query.to, {
+    error: 'Debe ser igual o posterior a from',
+    path: ['to'],
+  });
+
+export type ListTransactionsQuery = z.infer<typeof listTransactionsQuerySchema>;

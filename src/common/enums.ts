@@ -50,6 +50,7 @@ export enum AlertLevel {
 export enum MessageRole {
   USER = 'user',
   ASSISTANT = 'assistant',
+  SYSTEM = 'system',
 }
 
 export enum CategoryAppliesTo {
@@ -112,6 +113,7 @@ export const ALERT_LEVEL_DB = {
 export const MESSAGE_ROLE_DB = {
   [MessageRole.USER]: 'usuario',
   [MessageRole.ASSISTANT]: 'asistente',
+  [MessageRole.SYSTEM]: 'sistema',
 } as const satisfies Record<MessageRole, string>;
 
 export const CATEGORY_APPLIES_TO_DB = {

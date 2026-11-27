@@ -1,39 +1,76 @@
-output "database_endpoint" {
-  description = "Private RDS endpoint for the PostgreSQL provider and application service."
-  value       = aws_db_instance.database.address
+# Cada salida es una variable del ambiente `production` en GitHub (README.md).
+
+output "aws_region" {
+  description = "AWS_REGION (both repos)."
+  value       = var.aws_region
 }
 
-output "database_name" {
-  description = "Logical PostgreSQL database that the TypeORM migrations populate."
-  value       = postgresql_database.mincome.name
+output "private_subnet_ids" {
+  description = "PRIVATE_SUBNET_IDS (backend), comma separated."
+  value       = join(",", aws_subnet.private[*].id)
 }
 
-output "database_security_group_id" {
-  description = "Security group attached to the RDS database service."
-  value       = aws_security_group.database.id
+output "backend_lambda_security_group_id" {
+  description = "LAMBDA_SECURITY_GROUP_ID (backend)."
+  value       = aws_security_group.backend_lambda.id
 }
 
 output "database_proxy_endpoint" {
-  description = "RDS Proxy endpoint: the backend Lambda's DB_HOST (SAM parameter DatabaseProxyEndpoint)."
+  description = "DATABASE_PROXY_ENDPOINT (backend): DB_HOST of the backend Lambda."
   value       = aws_db_proxy.database.endpoint
 }
 
 output "database_proxy_resource_id" {
-  description = "RDS Proxy resource id (prx-...), used in the Lambda's rds-db:connect permission (SAM parameter DatabaseProxyResourceId)."
+  description = "DATABASE_PROXY_RESOURCE_ID (backend): prx-... id for rds-db:connect."
   value       = element(split(":", aws_db_proxy.database.arn), 6)
 }
 
-output "database_app_username" {
-  description = "PostgreSQL user of the backend (SAM parameter DatabaseUser)."
-  value       = postgresql_role.app.name
+output "database_name" {
+  description = "Logical database (SAM parameter DatabaseName)."
+  value       = aws_db_instance.database.db_name
 }
 
-output "backend_lambda_security_group_id" {
-  description = "Security group for the backend Lambda (SAM parameter LambdaSecurityGroupId)."
-  value       = aws_security_group.backend_lambda.id
+output "database_user" {
+  description = "DATABASE_USER (backend): PostgreSQL user the backend connects as through the proxy."
+  value       = aws_db_instance.database.username
 }
 
-output "private_subnet_ids" {
-  description = "Private subnets for the backend Lambda (SAM parameter PrivateSubnetIds)."
-  value       = var.private_subnet_ids
+output "database_endpoint" {
+  description = "Private RDS endpoint (admin access only from inside the VPC)."
+  value       = aws_db_instance.database.address
+}
+
+output "database_master_secret_arn" {
+  description = "Secrets Manager secret with the master password (managed and rotated by RDS)."
+  value       = local.database_master_secret_arn
+}
+
+output "cognito_user_pool_id" {
+  description = "COGNITO_USER_POOL_ID (both repos) and VITE_COGNITO_USER_POOL_ID of the frontend."
+  value       = aws_cognito_user_pool.main.id
+}
+
+output "cognito_client_ids" {
+  description = "COGNITO_CLIENT_IDS (both repos) and VITE_COGNITO_CLIENT_ID of the frontend."
+  value       = aws_cognito_user_pool_client.web.id
+}
+
+output "idempotency_keys_secret_arn" {
+  description = "IDEMPOTENCY_KEYS_SECRET_ARN (backend)."
+  value       = aws_secretsmanager_secret.idempotency_keys.arn
+}
+
+output "openai_secret_arn" {
+  description = "OPENAI_SECRET_ARN (ai-wrapper). Put the real key in it once."
+  value       = aws_secretsmanager_secret.openai.arn
+}
+
+output "ai_wrapper_role_arn" {
+  description = "AI_WRAPPER_ROLE_ARN (backend) and LAMBDA_ROLE_ARN (ai-wrapper)."
+  value       = aws_iam_role.ai_wrapper_lambda.arn
+}
+
+output "ai_function_arn" {
+  description = "AI_FUNCTION_ARN (backend): alias `live` of the AI Lambda that SAM creates."
+  value       = "${local.ai_wrapper_function_arn}:live"
 }

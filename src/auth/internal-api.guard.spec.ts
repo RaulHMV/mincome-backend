@@ -21,6 +21,12 @@ function configFor(changes: Partial<AppConfig>): AppConfig {
     internalApiKey: KEY,
     internalCallerRoleArns: [WRAPPER_ROLE],
     idempotencyEncryptionKeys: [],
+    ai: {
+      transport: 'http',
+      functionArn: null,
+      apiUrl: null,
+      timeoutMs: 25_000,
+    },
     ...changes,
   };
 }

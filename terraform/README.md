@@ -1,60 +1,119 @@
-# Mincome database Terraform
+# Mincome platform Terraform
 
-This directory defines the data layer the backend Lambda uses:
+Two stacks:
 
-- The private PostgreSQL RDS instance, the `mincome` database and its
-  `pgcrypto` extension.
-- `mincome_app`, the PostgreSQL user the backend connects as. It owns the
-  database (so the migrations can create tables and trusted extensions such as
-  `pg_trgm` and `unaccent`) but is not `rds_superuser`.
-- An RDS Proxy in front of the instance. The Lambda connects to it with an IAM
-  token (`rds-db:connect`), so no database password reaches the Lambda; the
-  proxy reads `mincome_app`'s password from Secrets Manager.
-- Security groups chained by reference: backend Lambda → proxy → database.
-  `database_allowed_cidr_blocks` only opens the database to admin networks.
+| Directory | Applied by | What it creates |
+|---|---|---|
+| `bootstrap/` | You, **once**, with admin credentials (local state) | S3 state bucket, GitHub OIDC provider, the roles GitHub Actions assumes: `mincome-terraform`, `mincome-backend-deploy`, `mincome-ai-wrapper-deploy` |
+| `.` (this one) | GitHub Actions (`.github/workflows/infra.yml`) or you | VPC (private subnets only, no NAT), RDS PostgreSQL + RDS Proxy, Cognito user pool/client/`premium` group, Secrets Manager secrets, Lambda VPC endpoint, AI Lambda execution role |
 
-The tables are not managed here. The `cyrilgdn/postgresql` provider has no
-`postgresql_table` resource (only a `postgresql_tables` data source), so the
-schema lives in the TypeORM migrations under `src/database/migrations`. In AWS
-the deploy runs them by invoking the Lambda with `{"job": "migrate"}` (see
-[docs/despliegue.md](../docs/despliegue.md)); locally, `npm run migration:run`.
-
-## Apply
-
-The PostgreSQL provider needs the RDS endpoint before it can create the user
-and the logical database, and it must reach the instance from an address in
-`database_allowed_cidr_blocks`. Apply the RDS service first, then the rest with
-the endpoint returned by Terraform:
-
-```powershell
-terraform init
-terraform apply -target=aws_db_instance.database
-$endpoint = terraform output -raw database_endpoint
-terraform apply -var="database_host=$endpoint"
+```
+Front ──JWT──▶ API Gateway ──▶ backend Lambda (VPC) ──IAM token──▶ RDS Proxy ──▶ RDS PostgreSQL
+                                     │
+                                     └─ lambda:InvokeFunction via VPC endpoint ─▶ AI Lambda (no VPC)
+                                                                                    │  OpenAI
+                                                                                    └─ backend API with the user's JWT (MCP tools)
 ```
 
-Copy `terraform.tfvars.example` to `terraform.tfvars` (ignored by Git) or pass
-the variables through the environment. Do not store credentials in the
-repository.
+Tables are not managed here: the TypeORM migrations (`src/database/migrations`)
+create them when the deploy invokes the backend Lambda with `{"job": "migrate"}`.
 
-The outputs `database_proxy_endpoint`, `database_proxy_resource_id`,
-`database_app_username`, `backend_lambda_security_group_id` and
-`private_subnet_ids` are the parameters of the SAM stack in `template.yaml`.
+## 1. Bootstrap (once)
 
-## Defaults worth knowing
+Needs AWS credentials with admin rights in your shell (`aws configure`, SSO or env vars).
 
-| Variable | Default | Why |
-|---|---|---|
-| `database_deletion_protection` | `true` | Set `false` only for throwaway environments. |
-| `database_skip_final_snapshot` | `false` | A final snapshot is taken when the instance is deleted. |
-| `database_multi_az` | `false` | Turn on in production: a standby in a second AZ, at twice the instance cost. |
-| `log_retention_days` | `30` | RDS logs go to CloudWatch log groups with retention instead of growing forever. |
+```powershell
+cd terraform/bootstrap
+terraform init
+terraform apply `
+  -var="backend_repository=RaulHMV/mincome-backend" `
+  -var="ai_wrapper_repository=RaulHMV/mincome-ai-wrapper"
+terraform output
+```
 
-## Pending, outside this directory
+Use the `owner/name` of the repositories that will actually run the workflows (e.g. your fork). If the account already has the GitHub OIDC provider, add
+`-var="create_github_oidc_provider=false"`. Keep `terraform.tfstate` of this
+directory somewhere safe (it holds no secrets).
 
-- **Remote state.** The state holds the master and app passwords. Keep it in an
-  encrypted S3 bucket with locking (`use_lockfile = true`) rather than on a
-  laptop.
-- **Master password.** It comes from a variable. Moving it to
-  `manage_master_user_password` (Secrets Manager with rotation) needs the
-  PostgreSQL provider to read it from that secret.
+## 2. GitHub configuration
+
+Create an environment called **`production`** in both repositories and add these
+**variables** (not secrets; none of them is sensitive):
+
+`mincome-backend`
+
+| Variable | Value |
+|---|---|
+| `AWS_REGION` | bootstrap `aws_region` |
+| `TF_STATE_BUCKET` | bootstrap `terraform_state_bucket` |
+| `AWS_TERRAFORM_ROLE_ARN` | bootstrap `terraform_role_arn` |
+| `AWS_DEPLOY_ROLE_ARN` | bootstrap `backend_deploy_role_arn` |
+
+`mincome-ai-wrapper`
+
+| Variable | Value |
+|---|---|
+| `AWS_REGION` | bootstrap `aws_region` |
+| `AWS_DEPLOY_ROLE_ARN` | bootstrap `ai_wrapper_deploy_role_arn` |
+
+## 3. Platform
+
+Run the **Infra** workflow (Actions → Infra → Run workflow) or locally:
+
+```powershell
+cd terraform
+terraform init -backend-config="bucket=<terraform_state_bucket>" -backend-config="region=us-east-1"
+terraform apply
+terraform output
+```
+
+The first apply takes ~15 minutes (RDS + RDS Proxy). Then:
+
+1. Put the real OpenAI key in its secret (it never goes through Terraform or GitHub):
+
+   ```powershell
+   aws secretsmanager put-secret-value --secret-id mincome/ai-wrapper/openai `
+     --secret-string '{\"OPENAI_API_KEY\":\"sk-...\"}'
+   ```
+
+2. Copy the outputs to the `production` variables:
+
+   | Output | `mincome-backend` variable | `mincome-ai-wrapper` variable |
+   |---|---|---|
+   | `private_subnet_ids` | `PRIVATE_SUBNET_IDS` | |
+   | `backend_lambda_security_group_id` | `LAMBDA_SECURITY_GROUP_ID` | |
+   | `database_proxy_endpoint` | `DATABASE_PROXY_ENDPOINT` | |
+   | `database_proxy_resource_id` | `DATABASE_PROXY_RESOURCE_ID` | |
+   | `database_user` | `DATABASE_USER` | |
+   | `cognito_user_pool_id` | `COGNITO_USER_POOL_ID` | `COGNITO_USER_POOL_ID` |
+   | `cognito_client_ids` | `COGNITO_CLIENT_IDS` | `COGNITO_CLIENT_IDS` |
+   | `idempotency_keys_secret_arn` | `IDEMPOTENCY_KEYS_SECRET_ARN` | |
+   | `ai_wrapper_role_arn` | `AI_WRAPPER_ROLE_ARN` | `LAMBDA_ROLE_ARN` |
+   | `ai_function_arn` | `AI_FUNCTION_ARN` | |
+   | `openai_secret_arn` | | `OPENAI_SECRET_ARN` |
+
+   Plus `WEB_APP_ORIGIN` (backend, the front's origin, e.g. `http://localhost:5173`)
+   and optionally `ALARM_EMAIL` (both).
+
+## 4. Deploy order
+
+1. **Backend** (`mincome-backend` → Deploy). Note its `ApiUrl` output (without `/api/v1`):
+   it is `BACKEND_API_URL` of the AI wrapper.
+2. **AI wrapper** (`mincome-ai-wrapper` → Deploy).
+
+The backend only invokes the AI at request time, so deploying it first is fine.
+
+## Design notes and trade-offs
+
+| Topic | Decision |
+|---|---|
+| Master password | `manage_master_user_password`: RDS generates and rotates it in Secrets Manager. It is not in variables nor in the Terraform state, and applying needs no network path to the database (works from GitHub runners). |
+| DB user | The backend connects as the master user through the proxy (IAM auth required, no password in the Lambda). A least-privilege app role would have to be created from inside the VPC. |
+| No NAT | Private subnets only. The backend reaches the AI Lambda through a Lambda interface endpoint whose policy only allows invoking `mincome-ai-wrapper`. |
+| Admin access to the DB | None from the internet. Use a temporary bastion/SSM or a Lambda in the VPC if you ever need `psql`. |
+| Deletion | `database_deletion_protection` and `cognito_deletion_protection` default to `true`; set them to `false` before `terraform destroy`. |
+
+Approximate monthly cost (us-east-1, on-demand, idle): RDS `db.t4g.micro` ~$12 +
+20 GB gp3 ~$2.5, RDS Proxy ~$22 (minimum 2 vCPU-equivalent billing), Lambda VPC
+endpoint ~$15 (2 AZ), Secrets Manager ~$1.2. Lambda, API Gateway and Cognito are
+in free tier at low volume.
