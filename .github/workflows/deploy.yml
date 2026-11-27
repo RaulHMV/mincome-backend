@@ -62,24 +62,27 @@ jobs:
       - run: sam build
       - name: sam deploy
         run: |
+          overrides=(
+            "PrivateSubnetIds=$PRIVATE_SUBNET_IDS"
+            "LambdaSecurityGroupId=$LAMBDA_SECURITY_GROUP_ID"
+            "DatabaseProxyEndpoint=$DATABASE_PROXY_ENDPOINT"
+            "DatabaseProxyResourceId=$DATABASE_PROXY_RESOURCE_ID"
+            "CognitoUserPoolId=$COGNITO_USER_POOL_ID"
+            "CognitoClientIds=$COGNITO_CLIENT_IDS"
+            "WebAppOrigin=${WEB_APP_ORIGIN:-https://localhost:5173}"
+            "AiWrapperRoleArn=$AI_WRAPPER_ROLE_ARN"
+            "DatabaseUser=${DATABASE_USER:-mincome_admin}"
+            "IdempotencyKeysSecretArn=$IDEMPOTENCY_KEYS_SECRET_ARN"
+          )
+          # sam rechaza "Clave=" vacío; los opcionales solo van si tienen valor.
+          if [ -n "$AI_FUNCTION_ARN" ]; then overrides+=("AiFunctionArn=$AI_FUNCTION_ARN"); fi
+          if [ -n "$ALARM_EMAIL" ]; then overrides+=("AlarmEmail=$ALARM_EMAIL"); fi
           sam deploy \
             --stack-name "$STACK_NAME" \
             --region "$AWS_REGION" \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset \
-            --parameter-overrides \
-              "PrivateSubnetIds=$PRIVATE_SUBNET_IDS" \
-              "LambdaSecurityGroupId=$LAMBDA_SECURITY_GROUP_ID" \
-              "DatabaseProxyEndpoint=$DATABASE_PROXY_ENDPOINT" \
-              "DatabaseProxyResourceId=$DATABASE_PROXY_RESOURCE_ID" \
-              "CognitoUserPoolId=$COGNITO_USER_POOL_ID" \
-              "CognitoClientIds=$COGNITO_CLIENT_IDS" \
-              "WebAppOrigin=$WEB_APP_ORIGIN" \
-              "AiWrapperRoleArn=$AI_WRAPPER_ROLE_ARN" \
-              "AiFunctionArn=$AI_FUNCTION_ARN" \
-              "DatabaseUser=${DATABASE_USER:-mincome_app}" \
-              "IdempotencyKeysSecretArn=$IDEMPOTENCY_KEYS_SECRET_ARN" \
-              "AlarmEmail=$ALARM_EMAIL"
+            --parameter-overrides "${overrides[@]}"
 
       # En los despliegues siguientes las corre el hook PreTraffic antes de
       # mover el alias; el primero crea el alias sin pasar por CodeDeploy.

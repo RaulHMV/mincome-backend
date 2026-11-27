@@ -43,7 +43,7 @@ Unos **2.4 MB en zip**. No sube `node_modules` (289 MB con las devDependencies),
    |---|---|
    | `PRIVATE_SUBNET_IDS`, `LAMBDA_SECURITY_GROUP_ID` | `PrivateSubnetIds`, `LambdaSecurityGroupId` |
    | `DATABASE_PROXY_ENDPOINT`, `DATABASE_PROXY_RESOURCE_ID` | `DatabaseProxyEndpoint`, `DatabaseProxyResourceId` |
-   | `DATABASE_USER` | `DatabaseUser`: la usuaria con la que la Lambda pide el token IAM (terraform usa la maestra, `mincome_admin`). Vacía usa `mincome_app` |
+   | `DATABASE_USER` | `DatabaseUser`: la usuaria con la que la Lambda pide el token IAM (terraform usa la maestra, `mincome_admin`). Vacía usa `mincome_admin` |
    | `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_IDS` | `CognitoUserPoolId`, `CognitoClientIds` |
    | `WEB_APP_ORIGIN` | `WebAppOrigin` |
    | `AI_FUNCTION_ARN` | `AiFunctionArn`: la Lambda de `mincome-ai-wrapper` que invoca `POST /chat`. Vacía, el chat responde 503 `ai_unavailable` |

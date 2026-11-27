@@ -24,8 +24,8 @@ Parameters:
     Default: mincome
   DatabaseUser:
     Type: String
-    Default: mincome_app
-    Description: PostgreSQL user the Lambda connects as with an IAM token (terraform output database_app_username).
+    Default: mincome_admin
+    Description: PostgreSQL user the Lambda connects as with an IAM token (terraform output database_user).
   CognitoUserPoolId:
     Type: String
     AllowedPattern: ^[a-z]{2}(-[a-z]+)+-\d_[0-9A-Za-z]+$
@@ -35,7 +35,7 @@ Parameters:
   WebAppOrigin:
     Type: String
     AllowedPattern: ^https://[^/]+$
-    Description: Origin of the web app, e.g. https://app.example.com. The Capacitor origins (capacitor://localhost, https://localhost) are always allowed.
+    Description: Origin of the web app, e.g. https://app.example.com. https://localhost (Capacitor Android) is always allowed, so it cannot be this value.
   AiWrapperRoleArn:
     Type: String
     Default: ""
@@ -313,7 +313,10 @@ Resources:
       CorsConfiguration:
         # Una lista literal: si AllowOrigins fuera un !Ref, SAM tomaría todo
         # el bloque como intrínseca y perdería headers, métodos y MaxAge.
-        AllowOrigins: [!Ref WebAppOrigin, "capacitor://localhost", "https://localhost"]
+        # API Gateway solo acepta orígenes http(s); capacitor://localhost (iOS)
+        # se rechaza al crear el API, así que la app de iOS debe usar
+        # CapacitorHttp (peticiones nativas, sin CORS).
+        AllowOrigins: [!Ref WebAppOrigin, "https://localhost"]
         AllowMethods: [GET, POST, PUT, PATCH, DELETE]
         AllowHeaders: [authorization, content-type, idempotency-key]
         ExposeHeaders: [idempotent-replayed, retry-after]

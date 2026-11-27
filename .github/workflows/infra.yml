@@ -55,6 +55,8 @@ jobs:
     env:
       TF_IN_AUTOMATION: "true"
       TF_VAR_aws_region: ${{ vars.AWS_REGION }}
+      # Vacía hasta el primer deploy del backend (salida BackendFunctionAliasArn).
+      TF_VAR_post_confirmation_lambda_arn: ${{ vars.POST_CONFIRMATION_LAMBDA_ARN }}
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

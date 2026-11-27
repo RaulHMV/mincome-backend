@@ -62,7 +62,7 @@ Run the **Infra** workflow (Actions → Infra → Run workflow) or locally:
 
 ```powershell
 cd terraform
-terraform init -backend-config="bucket=<terraform_state_bucket>" -backend-config="region=us-east-1"
+terraform init -backend-config="bucket=<terraform_state_bucket>" -backend-config="region=us-east-2"
 terraform apply
 terraform output
 ```
@@ -92,14 +92,19 @@ The first apply takes ~15 minutes (RDS + RDS Proxy). Then:
    | `ai_function_arn` | `AI_FUNCTION_ARN` | |
    | `openai_secret_arn` | | `OPENAI_SECRET_ARN` |
 
-   Plus `WEB_APP_ORIGIN` (backend, the front's origin, e.g. `http://localhost:5173`)
+   Plus `WEB_APP_ORIGIN` (backend, the front's **https** origin, e.g. `https://app.example.com`;
+   empty uses `https://localhost:5173`; it cannot be `https://localhost`, which is always allowed)
    and optionally `ALARM_EMAIL` (both).
 
 ## 4. Deploy order
 
 1. **Backend** (`mincome-backend` → Deploy). Note its `ApiUrl` output (without `/api/v1`):
    it is `BACKEND_API_URL` of the AI wrapper.
-2. **AI wrapper** (`mincome-ai-wrapper` → Deploy).
+2. **Cognito trigger**: set the backend output `BackendFunctionAliasArn` as the
+   `POST_CONFIRMATION_LAMBDA_ARN` variable (backend repo) and re-run **Infra**. Without it,
+   sign-ups never create the `usuarios` row.
+3. **AI wrapper** (`mincome-ai-wrapper` → Deploy). The OpenAI key is resolved at deploy
+   time, so redeploy the wrapper after changing the secret.
 
 The backend only invokes the AI at request time, so deploying it first is fine.
 
@@ -113,7 +118,7 @@ The backend only invokes the AI at request time, so deploying it first is fine.
 | Admin access to the DB | None from the internet. Use a temporary bastion/SSM or a Lambda in the VPC if you ever need `psql`. |
 | Deletion | `database_deletion_protection` and `cognito_deletion_protection` default to `true`; set them to `false` before `terraform destroy`. |
 
-Approximate monthly cost (us-east-1, on-demand, idle): RDS `db.t4g.micro` ~$12 +
+Approximate monthly cost (us-east-2, on-demand, idle): RDS `db.t4g.micro` ~$12 +
 20 GB gp3 ~$2.5, RDS Proxy ~$22 (minimum 2 vCPU-equivalent billing), Lambda VPC
 endpoint ~$15 (2 AZ), Secrets Manager ~$1.2. Lambda, API Gateway and Cognito are
 in free tier at low volume.

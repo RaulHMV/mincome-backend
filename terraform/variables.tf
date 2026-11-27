@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "AWS region of every Mincome resource."
   type        = string
-  default     = "us-east-1"
+  default     = "us-east-2"
 }
 
 variable "vpc_cidr" {
@@ -80,4 +80,10 @@ variable "cognito_deletion_protection" {
   description = "Block deleting the Cognito user pool."
   type        = bool
   default     = true
+}
+
+variable "post_confirmation_lambda_arn" {
+  description = "Backend `live` alias ARN (SAM output BackendFunctionAliasArn) used as the Cognito Post confirmation trigger. Empty until the backend is deployed once."
+  type        = string
+  default     = ""
 }

@@ -38,7 +38,7 @@ provider "aws" {
 variable "aws_region" {
   description = "Region for the state bucket and every Mincome stack."
   type        = string
-  default     = "us-east-1"
+  default     = "us-east-2"
 }
 
 variable "backend_repository" {

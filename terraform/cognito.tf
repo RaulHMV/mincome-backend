@@ -73,6 +73,15 @@ resource "aws_cognito_user_pool" "main" {
     email_message        = "Tu código de verificación es {####}"
   }
 
+  # Post confirmation crea la fila en usuarios. El ARN sale del stack de SAM
+  # (BackendFunctionAliasArn), así que va vacío hasta el primer deploy.
+  dynamic "lambda_config" {
+    for_each = var.post_confirmation_lambda_arn == "" ? [] : [1]
+    content {
+      post_confirmation = var.post_confirmation_lambda_arn
+    }
+  }
+
   # El esquema de un user pool no se puede cambiar después de crearlo.
   lifecycle {
     ignore_changes = [schema]
