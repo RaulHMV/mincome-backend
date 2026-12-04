@@ -59,6 +59,12 @@ variable "backend_extra_repositories" {
   default     = []
 }
 
+variable "ai_wrapper_extra_repositories" {
+  description = "More AI wrapper repositories (same format) allowed to assume its deploy role, e.g. a fork."
+  type        = list(string)
+  default     = []
+}
+
 variable "github_environment" {
   description = "GitHub environment the deploy jobs run in. Only jobs in it can assume the roles."
   type        = string
@@ -154,7 +160,7 @@ data "aws_iam_policy_document" "github_trust" {
   for_each = {
     terraform  = concat([var.backend_repository], var.backend_extra_repositories)
     backend    = concat([var.backend_repository], var.backend_extra_repositories)
-    ai_wrapper = [var.ai_wrapper_repository]
+    ai_wrapper = concat([var.ai_wrapper_repository], var.ai_wrapper_extra_repositories)
   }
 
   statement {

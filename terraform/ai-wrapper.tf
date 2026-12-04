@@ -3,7 +3,8 @@
 # conoce como AiWrapperRoleArn.
 #
 # La Lambda corre fuera de la VPC: llama a OpenAI y al API público del backend
-# con el JWT del usuario, nunca a la base. Solo necesita escribir logs.
+# con el JWT del usuario, nunca a la base. Solo necesita escribir logs y leer
+# el secreto de OpenAI.
 
 locals {
   ai_wrapper_function_name = "mincome-ai-wrapper"
@@ -38,4 +39,19 @@ resource "aws_iam_role_policy" "ai_wrapper_logs" {
   name   = "write-logs"
   role   = aws_iam_role.ai_wrapper_lambda.id
   policy = data.aws_iam_policy_document.ai_wrapper_logs.json
+}
+
+# La Lambda lee la clave de OpenAI al arrancar (cold start), así que rotarla
+# no requiere redesplegar.
+data "aws_iam_policy_document" "ai_wrapper_openai_secret" {
+  statement {
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [aws_secretsmanager_secret.openai.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "ai_wrapper_openai_secret" {
+  name   = "read-openai-secret"
+  role   = aws_iam_role.ai_wrapper_lambda.id
+  policy = data.aws_iam_policy_document.ai_wrapper_openai_secret.json
 }

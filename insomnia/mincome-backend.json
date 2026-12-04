@@ -1,0 +1,1508 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_date": "2026-12-04T00:00:00.000Z",
+  "__export_source": "mincome",
+  "resources": [
+    {
+      "_id": "wrk_mincome_backend",
+      "_type": "workspace",
+      "parentId": null,
+      "name": "Mincome Backend",
+      "description": "API REST de mincome-backend. Ver insomnia/README.md.",
+      "scope": "collection"
+    },
+    {
+      "_id": "env_wrk_mincome_backend_base",
+      "_type": "environment",
+      "parentId": "wrk_mincome_backend",
+      "name": "Base Environment",
+      "data": {
+        "aws_region": "us-east-2",
+        "cognito_user_pool_id": "us-east-2_afm4lQgbs",
+        "cognito_client_id": "7ond978fopj6lc8282fe4pmqpa",
+        "email": "tu-correo@ejemplo.com",
+        "password": "CambiaEsto123",
+        "access_token": "{% response 'body', 'req_backend_login', 'b64::JC5BdXRoZW50aWNhdGlvblJlc3VsdC5BY2Nlc3NUb2tlbg==::46b', 'when-expired', 3000 %}",
+        "account_id": "00000000-0000-0000-0000-000000000000",
+        "card_id": "00000000-0000-0000-0000-000000000000",
+        "pocket_id": "00000000-0000-0000-0000-000000000000",
+        "transaction_id": "00000000-0000-0000-0000-000000000000",
+        "recurring_transaction_id": "00000000-0000-0000-0000-000000000000",
+        "conversation_id": "00000000-0000-0000-0000-000000000000",
+        "category_id": 1,
+        "alert_id": "1",
+        "month": "2026-12",
+        "date": "2026-12-31"
+      },
+      "dataPropertyOrder": null,
+      "color": null,
+      "isPrivate": false,
+      "metaSortKey": 0
+    },
+    {
+      "_id": "env_wrk_mincome_backend_0",
+      "_type": "environment",
+      "parentId": "env_wrk_mincome_backend_base",
+      "name": "Producción",
+      "data": {
+        "base_url": "https://an3dxsmrt0.execute-api.us-east-2.amazonaws.com/api/v1"
+      },
+      "dataPropertyOrder": null,
+      "color": "#d32f2f",
+      "isPrivate": false,
+      "metaSortKey": 1
+    },
+    {
+      "_id": "env_wrk_mincome_backend_1",
+      "_type": "environment",
+      "parentId": "env_wrk_mincome_backend_base",
+      "name": "Local",
+      "data": {
+        "base_url": "http://localhost:3000/api/v1"
+      },
+      "dataPropertyOrder": null,
+      "color": "#388e3c",
+      "isPrivate": false,
+      "metaSortKey": 2
+    },
+    {
+      "_id": "fld_backend_auth",
+      "_type": "request_group",
+      "parentId": "wrk_mincome_backend",
+      "name": "0. Auth (Cognito)",
+      "description": "",
+      "metaSortKey": 1
+    },
+    {
+      "_id": "req_backend_login",
+      "_type": "request",
+      "parentId": "fld_backend_auth",
+      "name": "Login (InitiateAuth)",
+      "description": "Corre esta primero. `access_token` del ambiente toma AuthenticationResult.AccessToken de esta respuesta y la vuelve a pedir cuando vence (1 h).",
+      "method": "POST",
+      "url": "https://cognito-idp.{{ _.aws_region }}.amazonaws.com/",
+      "body": {
+        "mimeType": "application/x-amz-json-1.1",
+        "text": "{\n  \"AuthFlow\": \"USER_PASSWORD_AUTH\",\n  \"ClientId\": \"{{ _.cognito_client_id }}\",\n  \"AuthParameters\": {\n    \"USERNAME\": \"{{ _.email }}\",\n    \"PASSWORD\": \"{{ _.password }}\"\n  }\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/x-amz-json-1.1"
+        },
+        {
+          "name": "X-Amz-Target",
+          "value": "AWSCognitoIdentityProviderService.InitiateAuth"
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 2,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_backend_signup",
+      "_type": "request",
+      "parentId": "fld_backend_auth",
+      "name": "Crear cuenta (SignUp)",
+      "description": "Manda un código al correo. Después corre 'Confirmar cuenta' con ese código.",
+      "method": "POST",
+      "url": "https://cognito-idp.{{ _.aws_region }}.amazonaws.com/",
+      "body": {
+        "mimeType": "application/x-amz-json-1.1",
+        "text": "{\n  \"ClientId\": \"{{ _.cognito_client_id }}\",\n  \"Username\": \"{{ _.email }}\",\n  \"Password\": \"{{ _.password }}\",\n  \"UserAttributes\": [\n    {\n      \"Name\": \"email\",\n      \"Value\": \"{{ _.email }}\"\n    },\n    {\n      \"Name\": \"name\",\n      \"Value\": \"Usuario de prueba\"\n    },\n    {\n      \"Name\": \"custom:terminos_version\",\n      \"Value\": \"1\"\n    }\n  ]\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/x-amz-json-1.1"
+        },
+        {
+          "name": "X-Amz-Target",
+          "value": "AWSCognitoIdentityProviderService.SignUp"
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 3,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_backend_confirm",
+      "_type": "request",
+      "parentId": "fld_backend_auth",
+      "name": "Confirmar cuenta (ConfirmSignUp)",
+      "description": "Al confirmar, Cognito llama al backend (post-confirmation) y crea el usuario en la base.",
+      "method": "POST",
+      "url": "https://cognito-idp.{{ _.aws_region }}.amazonaws.com/",
+      "body": {
+        "mimeType": "application/x-amz-json-1.1",
+        "text": "{\n  \"ClientId\": \"{{ _.cognito_client_id }}\",\n  \"Username\": \"{{ _.email }}\",\n  \"ConfirmationCode\": \"123456\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/x-amz-json-1.1"
+        },
+        {
+          "name": "X-Amz-Target",
+          "value": "AWSCognitoIdentityProviderService.ConfirmSignUp"
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 4,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "fld_backend_health",
+      "_type": "request_group",
+      "parentId": "wrk_mincome_backend",
+      "name": "Health",
+      "description": "",
+      "metaSortKey": 5
+    },
+    {
+      "_id": "req_b_health",
+      "_type": "request",
+      "parentId": "fld_backend_health",
+      "name": "Health",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/health",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {},
+      "metaSortKey": 6,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "fld_backend_me",
+      "_type": "request_group",
+      "parentId": "wrk_mincome_backend",
+      "name": "Usuario y planes",
+      "description": "",
+      "metaSortKey": 7
+    },
+    {
+      "_id": "req_b_me",
+      "_type": "request",
+      "parentId": "fld_backend_me",
+      "name": "Mi perfil",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/me",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 8,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_me_patch",
+      "_type": "request",
+      "parentId": "fld_backend_me",
+      "name": "Actualizar perfil",
+      "description": "",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/me",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Nuevo nombre\",\n  \"timeZone\": \"America/Mexico_City\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 9,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_plans",
+      "_type": "request",
+      "parentId": "fld_backend_me",
+      "name": "Planes",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/plans",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 10,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "fld_backend_accounts",
+      "_type": "request_group",
+      "parentId": "wrk_mincome_backend",
+      "name": "Cuentas",
+      "description": "",
+      "metaSortKey": 11
+    },
+    {
+      "_id": "req_b_acc_list",
+      "_type": "request",
+      "parentId": "fld_backend_accounts",
+      "name": "Listar cuentas",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/accounts?includeInactive=false",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 12,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_acc_create",
+      "_type": "request",
+      "parentId": "fld_backend_accounts",
+      "name": "Crear cuenta",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.base_url }}/accounts",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Nómina\",\n  \"type\": \"debit\",\n  \"initialBalance\": 15000,\n  \"initialBalanceDate\": \"2026-12-01\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 13,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_acc_update",
+      "_type": "request",
+      "parentId": "fld_backend_accounts",
+      "name": "Editar cuenta",
+      "description": "",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/accounts/{{ _.account_id }}",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Nómina BBVA\",\n  \"isActive\": true\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 14,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "fld_backend_cards",
+      "_type": "request_group",
+      "parentId": "wrk_mincome_backend",
+      "name": "Tarjetas",
+      "description": "",
+      "metaSortKey": 15
+    },
+    {
+      "_id": "req_b_card_list",
+      "_type": "request",
+      "parentId": "fld_backend_cards",
+      "name": "Listar tarjetas",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/cards",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 16,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_card_credit",
+      "_type": "request",
+      "parentId": "fld_backend_cards",
+      "name": "Crear tarjeta de crédito",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.base_url }}/cards",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"type\": \"credit\",\n  \"alias\": \"Oro\",\n  \"bank\": \"BBVA\",\n  \"last4\": \"1234\",\n  \"colorHex\": \"#1E88E5\",\n  \"creditLimit\": 30000,\n  \"cutoffDay\": 5,\n  \"dueDay\": 25,\n  \"initialDebt\": 0\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 17,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_card_debit",
+      "_type": "request",
+      "parentId": "fld_backend_cards",
+      "name": "Crear tarjeta de débito",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.base_url }}/cards",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"type\": \"debit\",\n  \"alias\": \"Nómina\",\n  \"bank\": \"BBVA\",\n  \"last4\": \"5678\",\n  \"colorHex\": null,\n  \"accountId\": null,\n  \"initialBalance\": 5000\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 18,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_card_update",
+      "_type": "request",
+      "parentId": "fld_backend_cards",
+      "name": "Editar tarjeta",
+      "description": "",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/cards/{{ _.card_id }}",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"alias\": \"Oro personal\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 19,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_card_delete",
+      "_type": "request",
+      "parentId": "fld_backend_cards",
+      "name": "Borrar tarjeta",
+      "description": "",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/cards/{{ _.card_id }}",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 20,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_card_pay",
+      "_type": "request",
+      "parentId": "fld_backend_cards",
+      "name": "Pagar tarjeta",
+      "description": "Mueve dinero: lleva Idempotency-Key (uno nuevo por envío).",
+      "method": "POST",
+      "url": "{{ _.base_url }}/cards/{{ _.card_id }}/payments",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"amount\": 1500,\n  \"sourceAccountId\": \"{{ _.account_id }}\",\n  \"date\": \"2026-12-04\",\n  \"note\": \"Pago mensual\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Idempotency-Key",
+          "value": "{% uuid 'v4' %}"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 21,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "fld_backend_categories",
+      "_type": "request_group",
+      "parentId": "wrk_mincome_backend",
+      "name": "Categorías",
+      "description": "",
+      "metaSortKey": 22
+    },
+    {
+      "_id": "req_b_cat_list",
+      "_type": "request",
+      "parentId": "fld_backend_categories",
+      "name": "Listar categorías",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/categories?appliesTo=expense",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 23,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_cat_create",
+      "_type": "request",
+      "parentId": "fld_backend_categories",
+      "name": "Crear categoría",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.base_url }}/categories",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Mascotas\",\n  \"icon\": \"paw-print\",\n  \"appliesTo\": \"expense\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 24,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_cat_update",
+      "_type": "request",
+      "parentId": "fld_backend_categories",
+      "name": "Editar categoría",
+      "description": "",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/categories/{{ _.category_id }}",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Mascotas y veterinario\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 25,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "fld_backend_tx",
+      "_type": "request_group",
+      "parentId": "wrk_mincome_backend",
+      "name": "Transacciones",
+      "description": "",
+      "metaSortKey": 26
+    },
+    {
+      "_id": "req_b_tx_list",
+      "_type": "request",
+      "parentId": "fld_backend_tx",
+      "name": "Listar transacciones",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/transactions?page=1&pageSize=20&from=2026-12-01&to=2026-12-31",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 27,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_tx_get",
+      "_type": "request",
+      "parentId": "fld_backend_tx",
+      "name": "Ver transacción",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/transactions/{{ _.transaction_id }}",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 28,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_tx_create",
+      "_type": "request",
+      "parentId": "fld_backend_tx",
+      "name": "Registrar gasto",
+      "description": "Mueve dinero: lleva Idempotency-Key. Con ?dryRun=true solo calcula el efecto.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/transactions?dryRun=false",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"type\": \"expense\",\n  \"subtype\": \"variable\",\n  \"categoryId\": {{ _.category_id }},\n  \"amount\": 250.5,\n  \"date\": \"2026-12-04\",\n  \"time\": \"13:30\",\n  \"concept\": \"Comida\",\n  \"merchant\": \"Fonda\",\n  \"notes\": null,\n  \"paymentMethod\": \"cash\",\n  \"cardId\": null,\n  \"accountId\": \"{{ _.account_id }}\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Idempotency-Key",
+          "value": "{% uuid 'v4' %}"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 29,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_tx_update",
+      "_type": "request",
+      "parentId": "fld_backend_tx",
+      "name": "Editar transacción",
+      "description": "",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/transactions/{{ _.transaction_id }}",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"concept\": \"Comida corrida\",\n  \"amount\": 230\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 30,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_tx_delete",
+      "_type": "request",
+      "parentId": "fld_backend_tx",
+      "name": "Borrar transacción",
+      "description": "",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/transactions/{{ _.transaction_id }}",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 31,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "fld_backend_recurring",
+      "_type": "request_group",
+      "parentId": "wrk_mincome_backend",
+      "name": "Recurrentes",
+      "description": "",
+      "metaSortKey": 32
+    },
+    {
+      "_id": "req_b_rec_list",
+      "_type": "request",
+      "parentId": "fld_backend_recurring",
+      "name": "Listar recurrentes",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/recurring-transactions",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 33,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_rec_create",
+      "_type": "request",
+      "parentId": "fld_backend_recurring",
+      "name": "Crear recurrente",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.base_url }}/recurring-transactions",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"type\": \"expense\",\n  \"subtype\": \"fixed\",\n  \"categoryId\": {{ _.category_id }},\n  \"amount\": 499,\n  \"concept\": \"Internet\",\n  \"paymentMethod\": \"transfer\",\n  \"cardId\": null,\n  \"accountId\": \"{{ _.account_id }}\",\n  \"frequency\": \"monthly\",\n  \"dayOfMonth\": 10,\n  \"startDate\": \"2026-12-10\",\n  \"endDate\": null\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 34,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_rec_update",
+      "_type": "request",
+      "parentId": "fld_backend_recurring",
+      "name": "Editar recurrente",
+      "description": "",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/recurring-transactions/{{ _.recurring_transaction_id }}",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"amount\": 549,\n  \"isActive\": true\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 35,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "fld_backend_budgets",
+      "_type": "request_group",
+      "parentId": "wrk_mincome_backend",
+      "name": "Presupuestos",
+      "description": "",
+      "metaSortKey": 36
+    },
+    {
+      "_id": "req_b_bud_get",
+      "_type": "request",
+      "parentId": "fld_backend_budgets",
+      "name": "Presupuestos del mes",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/budgets?month={{ _.month }}",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 37,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_bud_put",
+      "_type": "request",
+      "parentId": "fld_backend_budgets",
+      "name": "Guardar presupuestos",
+      "description": "",
+      "method": "PUT",
+      "url": "{{ _.base_url }}/budgets?month={{ _.month }}",
+      "body": {
+        "mimeType": "application/json",
+        "text": "[\n  {\n    \"categoryId\": {{ _.category_id }},\n    \"limit\": 3000,\n    \"alertThreshold\": 80,\n    \"isActive\": true\n  }\n]"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 38,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "fld_backend_pockets",
+      "_type": "request_group",
+      "parentId": "wrk_mincome_backend",
+      "name": "Apartados",
+      "description": "",
+      "metaSortKey": 39
+    },
+    {
+      "_id": "req_b_pk_list",
+      "_type": "request",
+      "parentId": "fld_backend_pockets",
+      "name": "Listar apartados",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/pockets",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 40,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_pk_create",
+      "_type": "request",
+      "parentId": "fld_backend_pockets",
+      "name": "Crear apartado",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.base_url }}/pockets",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Vacaciones\",\n  \"targetAmount\": 20000,\n  \"targetDate\": \"2027-06-30\",\n  \"icon\": \"ahorro\",\n  \"colorHex\": \"#43A047\",\n  \"initialAmount\": 0,\n  \"sourceAccountId\": null\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 41,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_pk_update",
+      "_type": "request",
+      "parentId": "fld_backend_pockets",
+      "name": "Editar apartado",
+      "description": "",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/pockets/{{ _.pocket_id }}",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"targetAmount\": 25000\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 42,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_pk_mov_list",
+      "_type": "request",
+      "parentId": "fld_backend_pockets",
+      "name": "Movimientos del apartado",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/pockets/{{ _.pocket_id }}/movements?page=1&pageSize=20",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 43,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_pk_mov_create",
+      "_type": "request",
+      "parentId": "fld_backend_pockets",
+      "name": "Depositar al apartado",
+      "description": "Mueve dinero: lleva Idempotency-Key. type: deposit | withdrawal.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/pockets/{{ _.pocket_id }}/movements?dryRun=false",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"type\": \"deposit\",\n  \"amount\": 1000,\n  \"date\": \"2026-12-04\",\n  \"accountId\": \"{{ _.account_id }}\",\n  \"note\": null\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Idempotency-Key",
+          "value": "{% uuid 'v4' %}"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 44,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_pk_release",
+      "_type": "request",
+      "parentId": "fld_backend_pockets",
+      "name": "Liberar apartado",
+      "description": "",
+      "method": "POST",
+      "url": "{{ _.base_url }}/pockets/{{ _.pocket_id }}/release",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"destinationAccountId\": \"{{ _.account_id }}\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 45,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "fld_backend_views",
+      "_type": "request_group",
+      "parentId": "wrk_mincome_backend",
+      "name": "Resúmenes",
+      "description": "",
+      "metaSortKey": 46
+    },
+    {
+      "_id": "req_b_dash",
+      "_type": "request",
+      "parentId": "fld_backend_views",
+      "name": "Dashboard",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/dashboard?month={{ _.month }}",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 47,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_bal",
+      "_type": "request",
+      "parentId": "fld_backend_views",
+      "name": "Resumen de saldos",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/balances/summary?date={{ _.date }}",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 48,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_cal",
+      "_type": "request",
+      "parentId": "fld_backend_views",
+      "name": "Calendario",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/calendar?month={{ _.month }}",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 49,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_proj",
+      "_type": "request",
+      "parentId": "fld_backend_views",
+      "name": "Proyección de saldo",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/balance-projections?date={{ _.date }}&extraIncome=0&extraExpense=0&dailySaving=50",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 50,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_mov",
+      "_type": "request",
+      "parentId": "fld_backend_views",
+      "name": "Buscar movimientos",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/movements?page=1&pageSize=20&kind=income,expense&from=2026-12-01&to=2026-12-31",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 51,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_alerts",
+      "_type": "request",
+      "parentId": "fld_backend_views",
+      "name": "Alertas",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/alerts",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 52,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_alert_read",
+      "_type": "request",
+      "parentId": "fld_backend_views",
+      "name": "Marcar alerta leída",
+      "description": "",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/alerts/{{ _.alert_id }}",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"isRead\": true\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 53,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "fld_backend_chat",
+      "_type": "request_group",
+      "parentId": "wrk_mincome_backend",
+      "name": "Asistente (IA)",
+      "description": "",
+      "metaSortKey": 54
+    },
+    {
+      "_id": "req_b_chat",
+      "_type": "request",
+      "parentId": "fld_backend_chat",
+      "name": "Preguntar al asistente",
+      "description": "Para seguir una conversación agrega \"conversationId\". Necesita la llave de OpenAI en el wrapper.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/chat",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"message\": \"¿Cuánto gasté este mes?\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 55,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_conv_list",
+      "_type": "request",
+      "parentId": "fld_backend_chat",
+      "name": "Conversaciones",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/conversations",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 56,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_conv_get",
+      "_type": "request",
+      "parentId": "fld_backend_chat",
+      "name": "Ver conversación",
+      "description": "",
+      "method": "GET",
+      "url": "{{ _.base_url }}/conversations/{{ _.conversation_id }}",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 57,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
+      "_id": "req_b_conv_delete",
+      "_type": "request",
+      "parentId": "fld_backend_chat",
+      "name": "Borrar conversación",
+      "description": "",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/conversations/{{ _.conversation_id }}",
+      "body": {},
+      "parameters": [],
+      "headers": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.access_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 58,
+      "isPrivate": false,
+      "settingStoreCookies": false,
+      "settingSendCookies": false,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    }
+  ]
+}
