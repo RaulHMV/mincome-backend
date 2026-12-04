@@ -91,6 +91,8 @@ src/
 - **Errores** siempre con `{ "error": { "code", "message", "fields" } }` (contrato §1). Además de los del contrato: `409 idempotency_key_in_use`, `422 idempotency_key_reused`, `403 forbidden` (rutas internas) y `500 internal_error`. Un 500 nunca trae detalles internos.
 - **`Idempotency-Key`** (un UUID por intento del usuario) es obligatoria en `POST /transactions`, `POST /cards/:cardId/payments` y `POST /pockets/:pocketId/movements`. Un reintento con la misma llave regresa la misma respuesta con `Idempotent-Replayed: true` y no mueve dinero otra vez. Con `?dryRun=true` no hace falta.
 - **Recursos de otro usuario** responden 404, no 403.
+- **Insomnia**: [`insomnia/mincome-backend.json`](insomnia/mincome-backend.json) trae todas las rutas con los ambientes Producción y Local ([cómo importarla](insomnia/README.md)).
+- **Base de datos de producción** (DBeaver/psql): [docs/base-de-datos.md](docs/base-de-datos.md).
 
 ## Decisiones adoptadas
 

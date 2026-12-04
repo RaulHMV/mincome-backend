@@ -96,8 +96,11 @@ resource "aws_cognito_user_pool_client" "web" {
   prevent_user_existence_errors = "ENABLED"
   enable_token_revocation       = true
 
+  # USER_PASSWORD_AUTH: login de una sola petición para Insomnia/scripts
+  # (insomnia/mincome-backend.json). El frontend sigue usando SRP.
   explicit_auth_flows = [
     "ALLOW_USER_SRP_AUTH",
+    "ALLOW_USER_PASSWORD_AUTH",
     "ALLOW_REFRESH_TOKEN_AUTH",
   ]
 

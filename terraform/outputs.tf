@@ -74,3 +74,13 @@ output "ai_function_arn" {
   description = "AI_FUNCTION_ARN (backend): alias `live` of the AI Lambda that SAM creates."
   value       = "${local.ai_wrapper_function_arn}:live"
 }
+
+output "database_access_endpoint_id" {
+  description = "EC2 Instance Connect Endpoint for the DBeaver tunnel (scripts/db-tunnel.ps1)."
+  value       = one(aws_ec2_instance_connect_endpoint.database_access[*].id)
+}
+
+output "database_bastion_instance_id" {
+  description = "SSH bastion behind the EICE used by scripts/db-tunnel.ps1."
+  value       = one(aws_instance.database_bastion[*].id)
+}

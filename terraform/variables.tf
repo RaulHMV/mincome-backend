@@ -87,3 +87,9 @@ variable "post_confirmation_lambda_arn" {
   type        = string
   default     = ""
 }
+
+variable "enable_database_access_endpoint" {
+  description = "EC2 Instance Connect Endpoint + t4g.nano SSH bastion to reach PostgreSQL from a developer machine (DBeaver, scripts/db-tunnel.ps1). About US$4/month."
+  type        = bool
+  default     = true
+}

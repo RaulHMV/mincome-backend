@@ -45,6 +45,10 @@ Repositories with GitHub's immutable subjects send `repo:owner@<ownerId>/name@<r
 `-var="create_github_oidc_provider=false"`. Keep `terraform.tfstate` of this
 directory somewhere safe (it holds no secrets).
 
+When workflows run from more than one repository (the team repo and a fork), list the
+others in `backend_extra_repositories` / `ai_wrapper_extra_repositories` (same format).
+List variables are easier to pass in a `*.tfvars.json` file than with `-var` in PowerShell.
+
 ## 2. GitHub configuration
 
 Create an environment called **`production`** in both repositories. The backend reads its
@@ -129,10 +133,11 @@ The backend only invokes the AI at request time, so deploying it first is fine.
 | Master password | `manage_master_user_password`: RDS generates and rotates it in Secrets Manager. It is not in variables nor in the Terraform state, and applying needs no network path to the database (works from GitHub runners). |
 | DB user | The backend connects as the master user through the proxy (IAM auth required, no password in the Lambda). A least-privilege app role would have to be created from inside the VPC. |
 | No NAT | Private subnets only. The backend reaches the AI Lambda through a Lambda interface endpoint whose policy only allows invoking `mincome-ai-wrapper`. |
-| Admin access to the DB | None from the internet. Use a temporary bastion/SSM or a Lambda in the VPC if you ever need `psql`. |
+| Admin access to the DB | Never from the internet. `db-access.tf` adds an EC2 Instance Connect Endpoint and a `t4g.nano` bastion with no public IP: `scripts/db-tunnel.ps1` opens an IAM-authenticated SSH tunnel to RDS for DBeaver/psql ([docs/base-de-datos.md](../docs/base-de-datos.md)). EICE alone only allows ports 22/3389, hence the bastion. Turn it off with `enable_database_access_endpoint = false`. |
+| Cognito auth flows | The web client allows `USER_SRP_AUTH` (frontend) and `USER_PASSWORD_AUTH` (one-call login for the Insomnia collection and scripts). |
 | Deletion | `database_deletion_protection` and `cognito_deletion_protection` default to `true`; set them to `false` before `terraform destroy`. |
 
 Approximate monthly cost (us-east-2, on-demand, idle): RDS `db.t4g.micro` ~$12 +
 20 GB gp3 ~$2.5, RDS Proxy ~$22 (minimum 2 vCPU-equivalent billing), Lambda VPC
-endpoint ~$15 (2 AZ), Secrets Manager ~$1.2. Lambda, API Gateway and Cognito are
+endpoint ~$15 (2 AZ), Secrets Manager ~$1.2, DB bastion `t4g.nano` + 8 GB ~$4 (the EICE is free). Lambda, API Gateway and Cognito are
 in free tier at low volume.
