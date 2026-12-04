@@ -53,6 +53,12 @@ variable "ai_wrapper_repository" {
   default     = "RaulHMV/mincome-ai-wrapper"
 }
 
+variable "backend_extra_repositories" {
+  description = "More backend repositories (same format) allowed to assume the Terraform and backend deploy roles, e.g. a fork."
+  type        = list(string)
+  default     = []
+}
+
 variable "github_environment" {
   description = "GitHub environment the deploy jobs run in. Only jobs in it can assume the roles."
   type        = string
@@ -146,9 +152,9 @@ resource "aws_iam_openid_connect_provider" "github" {
 
 data "aws_iam_policy_document" "github_trust" {
   for_each = {
-    terraform  = var.backend_repository
-    backend    = var.backend_repository
-    ai_wrapper = var.ai_wrapper_repository
+    terraform  = concat([var.backend_repository], var.backend_extra_repositories)
+    backend    = concat([var.backend_repository], var.backend_extra_repositories)
+    ai_wrapper = [var.ai_wrapper_repository]
   }
 
   statement {
@@ -165,7 +171,7 @@ data "aws_iam_policy_document" "github_trust" {
     condition {
       test     = "StringEquals"
       variable = "${local.oidc_host}:sub"
-      values   = ["repo:${each.value}:environment:${var.github_environment}"]
+      values   = [for repo in each.value : "repo:${repo}:environment:${var.github_environment}"]
     }
   }
 }
