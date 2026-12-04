@@ -9,23 +9,16 @@ import {
   PremiumRequiredError,
   QuotaExceededError,
 } from '../common/errors/api-error';
-import type { Page, PageRequest } from '../common/pagination';
+import { titleFrom } from '../conversations/conversation.mapper';
 import { AiQuotasRepository } from '../plans/ai-quotas.repository';
 import { PlansRepository } from '../plans/plans.repository';
 import { currentQuotaPeriod } from '../users/users.service';
-import {
-  toChatMessageDto,
-  toConversationDto,
-  type ChatMessageDto,
-  type ChatResponseDto,
-  type ConversationDto,
-} from './chat.mapper';
+import { type ChatResponseDto } from './chat.mapper';
 import { ChatRepository } from './chat.repository';
 import type { ChatRequestDto } from './dto/chat.dto';
 
 /** Mensajes previos que van como contexto al API de IA. */
 export const HISTORY_LIMIT = 10;
-const TITLE_LENGTH = 100;
 /** estrategia_usada es VARCHAR(40). */
 const STRATEGY_LENGTH = 40;
 
@@ -78,40 +71,6 @@ export class ChatService {
     }
   }
 
-  async listConversations(
-    user: AuthUser,
-    page: PageRequest,
-  ): Promise<Page<ConversationDto>> {
-    const { rows, total } = await this.chatRepository.findConversationsPage(
-      user.id,
-      page,
-    );
-    return {
-      items: rows.map((row) => toConversationDto(row, user.timeZone)),
-      page: page.page,
-      pageSize: page.pageSize,
-      total,
-    };
-  }
-
-  async listMessages(
-    user: AuthUser,
-    conversationId: string,
-    page: PageRequest,
-  ): Promise<Page<ChatMessageDto>> {
-    await this.requireOwned(user.id, conversationId);
-    const { rows, total } = await this.chatRepository.findMessagesPage(
-      conversationId,
-      page,
-    );
-    return {
-      items: rows.map((row) => toChatMessageDto(row, user.timeZone)),
-      page: page.page,
-      pageSize: page.pageSize,
-      total,
-    };
-  }
-
   private async answer(
     user: AuthUser,
     dto: ChatRequestDto,
@@ -151,7 +110,7 @@ export class ChatService {
         (await this.chatRepository.createConversation(
           manager,
           user.id,
-          dto.message.slice(0, TITLE_LENGTH),
+          titleFrom(dto.message),
         ));
       await this.chatRepository.insertMessages(manager, conversationId, [
         {

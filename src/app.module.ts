@@ -4,17 +4,22 @@ import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccountsModule } from './accounts/accounts.module';
+import { AlertsModule } from './alerts/alerts.module';
 import { AuthModule } from './auth/auth.module';
 import { BudgetsModule } from './budgets/budgets.module';
+import { CalendarModule } from './calendar/calendar.module';
 import { CardsModule } from './cards/cards.module';
 import { CategoriesModule } from './categories/categories.module';
 import { ChatModule } from './chat/chat.module';
 import { ApiExceptionFilter } from './common/errors/api-exception.filter';
 import { validationExceptionFactory } from './common/validation/validation-exception.factory';
 import { AppConfigModule } from './config/app-config.module';
+import { DashboardModule } from './dashboard/dashboard.module';
+import { ConversationsModule } from './conversations/conversations.module';
 import { createDatabaseConfig } from './database.config';
 import { HealthModule } from './health/health.module';
 import { IdempotencyKeysModule } from './idempotency/idempotency-keys.module';
+import { MovementsModule } from './movements/movements.module';
 import { PlansModule } from './plans/plans.module';
 import { PocketsModule } from './pockets/pockets.module';
 import { RecurringTransactionsModule } from './recurring-transactions/recurring-transactions.module';
@@ -58,6 +63,11 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     TransactionsModule,
     RecurringTransactionsModule,
     PocketsModule,
+    MovementsModule,
+    CalendarModule,
+    DashboardModule,
+    AlertsModule,
+    ConversationsModule,
     ChatModule,
   ],
   providers: [

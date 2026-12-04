@@ -194,7 +194,7 @@ describe('ChatService.chat', () => {
     expect(chatRepository.createConversation).toHaveBeenCalledWith(
       transactionManager,
       USER.id,
-      'x'.repeat(100),
+      'x'.repeat(60),
     );
     expect(chatRepository.insertMessages).toHaveBeenCalledWith(
       transactionManager,

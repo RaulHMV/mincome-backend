@@ -76,8 +76,7 @@ Además de los anteriores, todos bajo `/api/v1` y con el JWT de Cognito:
 | Ruta | Qué hace |
 |---|---|
 | `POST /chat` | Solo premium. Cuerpo `{ message, conversationId? }` (máx. 2000 caracteres). Responde `{ conversationId, answer, strategy, toolsUsed, aiUsage: { period, queriesUsed, tokensUsed } }` |
-| `GET /conversations?page&pageSize` | Conversaciones del usuario, la más reciente primero: `Page<{ id, title, createdAt, updatedAt }>` |
-| `GET /conversations/:conversationId/messages?page&pageSize` | Mensajes en orden: `Page<{ id, role: user\|assistant\|system, content, strategy, toolsUsed, inputTokens, outputTokens, createdAt }>`; 404 si la conversación no es suya |
+| `GET /conversations`, `GET /conversations/:id`, `DELETE /conversations/:id` | Historial del chat (premium); ver el README |
 | `GET /balances/summary?date` | `{ date, freeBalance, creditUsed, pocketsBalance, netWorth }` al día `date` (hoy en la zona del usuario si no se manda) |
 | `GET /transactions?page&pageSize&from&to&type&categoryId&accountId&cardId&search` | `Page<Transaction>`, del más reciente al más viejo. `search` busca en concepto, comercio y notas |
 

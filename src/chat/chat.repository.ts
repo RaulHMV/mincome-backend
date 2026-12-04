@@ -1,25 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import type { DbMessageRole } from '../common/enums';
-import { offsetOf, type PageRequest } from '../common/pagination';
 
-export interface ConversationRow {
-  id: string;
-  title: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-export interface MessageRow {
-  /** BIGINT: `pg` lo entrega como texto. */
-  id: string;
+export interface HistoryRow {
   role: DbMessageRole;
   content: string;
-  strategy: string | null;
-  toolsUsed: string[];
-  inputTokens: number;
-  outputTokens: number;
-  createdAt: Date;
 }
 
 export interface NewMessage {
@@ -30,12 +15,6 @@ export interface NewMessage {
   inputTokens: number;
   outputTokens: number;
 }
-
-const MESSAGE_SELECT = `
-  SELECT id::text AS id, rol AS role, contenido AS content, estrategia_usada AS strategy,
-         herramientas_usadas AS "toolsUsed", tokens_entrada AS "inputTokens",
-         tokens_salida AS "outputTokens", creado_en AS "createdAt"
-  FROM mensajes_chat`;
 
 /** Conversaciones y mensajes de Piggy (RF7). */
 @Injectable()
@@ -58,18 +37,17 @@ export class ChatRepository {
   async recentHistory(
     conversationId: string,
     limit: number,
-  ): Promise<Pick<MessageRow, 'role' | 'content'>[]> {
-    const rows: Pick<MessageRow, 'role' | 'content'>[] =
-      await this.dataSource.query(
-        `SELECT role, content FROM (
+  ): Promise<HistoryRow[]> {
+    const rows: HistoryRow[] = await this.dataSource.query(
+      `SELECT role, content FROM (
            SELECT id, rol AS role, contenido AS content FROM mensajes_chat
            WHERE conversacion_id = $1 AND rol IN ('usuario', 'asistente')
            ORDER BY id DESC
            LIMIT $2
          ) recientes
          ORDER BY id`,
-        [conversationId, limit],
-      );
+      [conversationId, limit],
+    );
     return rows;
   }
 
@@ -117,48 +95,5 @@ export class ChatRepository {
       `UPDATE conversaciones_chat SET actualizado_en = now() WHERE id = $1`,
       [conversationId],
     );
-  }
-
-  /** La más reciente primero. */
-  async findConversationsPage(
-    userId: string,
-    page: PageRequest,
-  ): Promise<{ rows: ConversationRow[]; total: number }> {
-    const [rows, [{ total }]] = await Promise.all([
-      this.dataSource.query(
-        `SELECT id, titulo AS title, creado_en AS "createdAt", actualizado_en AS "updatedAt"
-         FROM conversaciones_chat
-         WHERE usuario_id = $1
-         ORDER BY actualizado_en DESC, id DESC
-         LIMIT $2 OFFSET $3`,
-        [userId, page.pageSize, offsetOf(page)],
-      ) as Promise<ConversationRow[]>,
-      this.dataSource.query(
-        `SELECT count(*)::int AS total FROM conversaciones_chat WHERE usuario_id = $1`,
-        [userId],
-      ) as Promise<{ total: number }[]>,
-    ]);
-    return { rows, total };
-  }
-
-  /** En orden cronológico. */
-  async findMessagesPage(
-    conversationId: string,
-    page: PageRequest,
-  ): Promise<{ rows: MessageRow[]; total: number }> {
-    const [rows, [{ total }]] = await Promise.all([
-      this.dataSource.query(
-        `${MESSAGE_SELECT}
-         WHERE conversacion_id = $1
-         ORDER BY id
-         LIMIT $2 OFFSET $3`,
-        [conversationId, page.pageSize, offsetOf(page)],
-      ) as Promise<MessageRow[]>,
-      this.dataSource.query(
-        `SELECT count(*)::int AS total FROM mensajes_chat WHERE conversacion_id = $1`,
-        [conversationId],
-      ) as Promise<{ total: number }[]>,
-    ]);
-    return { rows, total };
   }
 }

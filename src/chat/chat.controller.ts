@@ -1,30 +1,21 @@
 import {
   Body,
   Controller,
-  Get,
   Headers,
   HttpCode,
   HttpStatus,
-  Param,
   Post,
-  Query,
   UseGuards,
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/auth.decorators';
 import { PremiumGuard } from '../auth/premium.guard';
 import { UnauthenticatedError } from '../common/errors/api-error';
-import type { Page, PageRequest } from '../common/pagination';
-import { ParseUuidPipe } from '../common/validation/id.pipes';
-import { paginationQuerySchema } from '../common/validation/schemas';
-import type {
-  ChatMessageDto,
-  ChatResponseDto,
-  ConversationDto,
-} from './chat.mapper';
+import type { ChatResponseDto } from './chat.mapper';
 import { ChatService } from './chat.service';
 import { chatRequestSchema, type ChatRequestDto } from './dto/chat.dto';
 
+/** El historial (GET/DELETE /conversations) lo sirve ConversationsModule. */
 @Controller()
 export class ChatController {
   constructor(private readonly chatService: ChatService) {}
@@ -45,22 +36,5 @@ export class ChatController {
       throw new UnauthenticatedError('Falta el token de sesión.');
     }
     return this.chatService.chat(user, dto, `Bearer ${token}`);
-  }
-
-  @Get('conversations')
-  listConversations(
-    @CurrentUser() user: AuthUser,
-    @Query({ schema: paginationQuerySchema }) page: PageRequest,
-  ): Promise<Page<ConversationDto>> {
-    return this.chatService.listConversations(user, page);
-  }
-
-  @Get('conversations/:conversationId/messages')
-  listMessages(
-    @CurrentUser() user: AuthUser,
-    @Param('conversationId', ParseUuidPipe) conversationId: string,
-    @Query({ schema: paginationQuerySchema }) page: PageRequest,
-  ): Promise<Page<ChatMessageDto>> {
-    return this.chatService.listMessages(user, conversationId, page);
   }
 }
