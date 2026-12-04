@@ -65,6 +65,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Cargar configuración de production
+        working-directory: .
         run: |
           bash scripts/load-deploy-config.sh deploy/production.env \
             AWS_REGION TF_STATE_BUCKET AWS_TERRAFORM_ROLE_ARN
