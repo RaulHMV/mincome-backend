@@ -31,18 +31,31 @@ terraform apply `
 terraform output
 ```
 
-Use the `owner/name` of the repositories that will actually run the workflows (e.g. your fork). If the account already has the GitHub OIDC provider, add
+Use the repositories that will actually run the workflows (e.g. your fork), written exactly
+as the prefix of their OIDC `sub` claim:
+
+```powershell
+gh api repos/<owner>/<repo>/actions/oidc/customization/sub --jq .sub_claim_prefix
+```
+
+Repositories with GitHub's immutable subjects send `repo:owner@<ownerId>/name@<repoId>`; pass
+`owner@<ownerId>/name@<repoId>` then (without `repo:`), or AWS rejects the login with
+"Not authorized to perform sts:AssumeRoleWithWebIdentity". Older repositories use plain
+`owner/name`. If the account already has the GitHub OIDC provider, add
 `-var="create_github_oidc_provider=false"`. Keep `terraform.tfstate` of this
 directory somewhere safe (it holds no secrets).
 
 ## 2. GitHub configuration
 
-Create an environment called **`production`** in both repositories and add these
-**variables** (not secrets; none of them is sensitive):
+Create an environment called **`production`** in both repositories. The backend reads its
+values from [`deploy/production.env`](../deploy/production.env) (committed; none of them is
+sensitive), so collaborators who cannot edit environment variables can still deploy. A
+`production` **variable** with the same name overrides the file. The AI wrapper still reads
+**variables** only:
 
-`mincome-backend`
+`mincome-backend` (`deploy/production.env`)
 
-| Variable | Value |
+| Key | Value |
 |---|---|
 | `AWS_REGION` | bootstrap `aws_region` |
 | `TF_STATE_BUCKET` | bootstrap `terraform_state_bucket` |
@@ -76,9 +89,10 @@ The first apply takes ~15 minutes (RDS + RDS Proxy). Then:
      --secret-string '{\"OPENAI_API_KEY\":\"sk-...\"}'
    ```
 
-2. Copy the outputs to the `production` variables:
+2. Copy the outputs to `deploy/production.env` (backend) and the `production` variables
+   (AI wrapper):
 
-   | Output | `mincome-backend` variable | `mincome-ai-wrapper` variable |
+   | Output | `mincome-backend` key | `mincome-ai-wrapper` variable |
    |---|---|---|
    | `private_subnet_ids` | `PRIVATE_SUBNET_IDS` | |
    | `backend_lambda_security_group_id` | `LAMBDA_SECURITY_GROUP_ID` | |
@@ -93,8 +107,8 @@ The first apply takes ~15 minutes (RDS + RDS Proxy). Then:
    | `openai_secret_arn` | | `OPENAI_SECRET_ARN` |
 
    Plus `WEB_APP_ORIGIN` (backend, the front's **https** origin, e.g. `https://app.example.com`;
-   empty uses `https://localhost:5173`; it cannot be `https://localhost`, which is always allowed)
-   and optionally `ALARM_EMAIL` (both).
+   empty uses `https://localhost:5173`; it cannot be `https://localhost`, which is always allowed;
+   set it as a `production` variable) and optionally `ALARM_EMAIL` (both, as variables).
 
 ## 4. Deploy order
 

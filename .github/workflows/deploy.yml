@@ -38,10 +38,17 @@ jobs:
       DATABASE_USER: ${{ vars.DATABASE_USER }}
       IDEMPOTENCY_KEYS_SECRET_ARN: ${{ vars.IDEMPOTENCY_KEYS_SECRET_ARN }}
       ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
+      AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Cargar configuración de production
+        run: |
+          bash scripts/load-deploy-config.sh deploy/production.env \
+            AWS_REGION AWS_DEPLOY_ROLE_ARN PRIVATE_SUBNET_IDS LAMBDA_SECURITY_GROUP_ID \
+            DATABASE_PROXY_ENDPOINT DATABASE_PROXY_RESOURCE_ID COGNITO_USER_POOL_ID \
+            COGNITO_CLIENT_IDS AI_WRAPPER_ROLE_ARN AI_FUNCTION_ARN IDEMPOTENCY_KEYS_SECRET_ARN DATABASE_USER
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
@@ -51,9 +58,9 @@ jobs:
           use-installer: true
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ env.AWS_DEPLOY_ROLE_ARN }}
           role-session-name: mincome-backend-deploy-${{ github.run_id }}
-          aws-region: ${{ vars.AWS_REGION }}
+          aws-region: ${{ env.AWS_REGION }}
 
       # El paquete ya se probó en CI (npm run test:lambda-bundle).
       - run: npm ci
