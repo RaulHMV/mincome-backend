@@ -31,7 +31,17 @@ terraform apply `
 terraform output
 ```
 
-Use the `owner/name` of the repositories that will actually run the workflows (e.g. your fork). If the account already has the GitHub OIDC provider, add
+Use the repositories that will actually run the workflows (e.g. your fork), written exactly
+as the prefix of their OIDC `sub` claim:
+
+```powershell
+gh api repos/<owner>/<repo>/actions/oidc/customization/sub --jq .sub_claim_prefix
+```
+
+Repositories with GitHub's immutable subjects send `repo:owner@<ownerId>/name@<repoId>`; pass
+`owner@<ownerId>/name@<repoId>` then (without `repo:`), or AWS rejects the login with
+"Not authorized to perform sts:AssumeRoleWithWebIdentity". Older repositories use plain
+`owner/name`. If the account already has the GitHub OIDC provider, add
 `-var="create_github_oidc_provider=false"`. Keep `terraform.tfstate` of this
 directory somewhere safe (it holds no secrets).
 

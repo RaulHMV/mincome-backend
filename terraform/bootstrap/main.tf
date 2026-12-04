@@ -42,13 +42,13 @@ variable "aws_region" {
 }
 
 variable "backend_repository" {
-  description = "Backend repository as owner/name (it also hosts the Terraform workflow)."
+  description = "Backend repository as its OIDC sub prefix without repo: (owner/name, or owner@id/name@id with immutable subjects). It also hosts the Terraform workflow."
   type        = string
   default     = "RaulHMV/mincome-backend"
 }
 
 variable "ai_wrapper_repository" {
-  description = "AI wrapper repository as owner/name."
+  description = "AI wrapper repository as its OIDC sub prefix without repo: (see backend_repository)."
   type        = string
   default     = "RaulHMV/mincome-ai-wrapper"
 }
