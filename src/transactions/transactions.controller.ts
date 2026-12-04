@@ -14,13 +14,16 @@ import {
 import type { Response } from 'express';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/auth.decorators';
+import type { Page } from '../common/pagination';
 import { ParseUuidPipe } from '../common/validation/id.pipes';
 import { dryRunQuerySchema } from '../common/validation/schemas';
 import { MovesMoney } from '../idempotency/moves-money.decorator';
 import {
   createTransactionSchema,
+  listTransactionsQuerySchema,
   updateTransactionSchema,
   type CreateTransactionDto,
+  type ListTransactionsQuery,
   type UpdateTransactionDto,
 } from './dto/transaction.dto';
 import type { TransactionDto } from './transaction.mapper';
@@ -32,6 +35,16 @@ import {
 @Controller('transactions')
 export class TransactionsController {
   constructor(private readonly transactionsService: TransactionsService) {}
+
+  /** Antes de @Get(':transactionId'). */
+  @Get()
+  list(
+    @CurrentUser() user: AuthUser,
+    @Query({ schema: listTransactionsQuerySchema })
+    query: ListTransactionsQuery,
+  ): Promise<Page<TransactionDto>> {
+    return this.transactionsService.list(user, query);
+  }
 
   @Get(':transactionId')
   findOne(

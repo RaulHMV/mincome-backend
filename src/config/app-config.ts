@@ -11,6 +11,24 @@ export const APP_CONFIG = Symbol('APP_CONFIG');
  */
 export type AuthMode = 'api-gateway' | 'jwt';
 
+/**
+ * Cómo se llama al API de IA (mincome-ai-wrapper):
+ * - `lambda`: InvokeFunction sobre AI_FUNCTION_ARN con un evento de HTTP API
+ *   2.0, por el VPC endpoint de Lambda (en AWS no hay NAT ni API Gateway).
+ * - `http`: fetch a AI_API_URL con `x-internal-api-key` (desarrollo local).
+ */
+export type AiTransport = 'lambda' | 'http';
+
+export interface AiConfig {
+  transport: AiTransport;
+  /** ARN del alias `live` de la Lambda de IA; null si no está configurada. */
+  functionArn: string | null;
+  /** Base del API de IA sin `/v1`; null si no está configurada. */
+  apiUrl: string | null;
+  /** Tope de la llamada; API Gateway corta a los 30 s. */
+  timeoutMs: number;
+}
+
 export interface AppConfig {
   authMode: AuthMode;
   cognito: {
@@ -30,6 +48,7 @@ export interface AppConfig {
   internalCallerRoleArns: string[];
   /** Llaves AES-256-GCM de las respuestas guardadas por Idempotency-Key, la más nueva primero. */
   idempotencyEncryptionKeys: string[];
+  ai: AiConfig;
 }
 
 // Contrato §1, "Infraestructura": el front en desarrollo y Capacitor.
@@ -50,6 +69,10 @@ const commaSeparated = z
   );
 
 const IAM_ROLE_ARN = /^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@/-]+$/;
+const LAMBDA_FUNCTION_ARN =
+  /^arn:aws[a-z-]*:lambda:[a-z]{2}(-[a-z]+)+-\d:\d{12}:function:[\w-]+(:[\w$-]+)?$/;
+
+const DEFAULT_AI_TIMEOUT_MS = 25_000;
 
 const environmentSchema = z
   .object({
@@ -87,6 +110,32 @@ const environmentSchema = z
           'Each IDEMPOTENCY_ENCRYPTION_KEYS key must have at least 32 characters',
       },
     ),
+    AI_TRANSPORT: z
+      .enum(['lambda', 'http'], {
+        error: 'AI_TRANSPORT must be lambda or http',
+      })
+      .optional(),
+    AI_FUNCTION_ARN: z
+      .string()
+      .regex(LAMBDA_FUNCTION_ARN, {
+        error:
+          'AI_FUNCTION_ARN must look like arn:aws:lambda:us-east-1:123456789012:function:name:live',
+      })
+      .optional(),
+    AI_API_URL: z
+      .url({
+        protocol: /^https?$/,
+        error: 'AI_API_URL must be an http(s) URL',
+      })
+      .optional(),
+    AI_TIMEOUT_MS: z.coerce
+      .number({ error: 'AI_TIMEOUT_MS must be a number' })
+      .int({ error: 'AI_TIMEOUT_MS must be an integer' })
+      .min(1000, { error: 'AI_TIMEOUT_MS must be at least 1000' })
+      .max(28_000, {
+        error: 'AI_TIMEOUT_MS must be at most 28000 (API Gateway cuts at 30 s)',
+      })
+      .optional(),
   })
   .refine(
     (env) =>
@@ -112,6 +161,10 @@ export function loadAppConfig(
     INTERNAL_API_KEY: read('INTERNAL_API_KEY') || undefined,
     INTERNAL_CALLER_ROLE_ARNS: read('INTERNAL_CALLER_ROLE_ARNS'),
     IDEMPOTENCY_ENCRYPTION_KEYS: read('IDEMPOTENCY_ENCRYPTION_KEYS'),
+    AI_TRANSPORT: read('AI_TRANSPORT') || undefined,
+    AI_FUNCTION_ARN: read('AI_FUNCTION_ARN') || undefined,
+    AI_API_URL: read('AI_API_URL') || undefined,
+    AI_TIMEOUT_MS: read('AI_TIMEOUT_MS') || undefined,
   });
   if (!result.success) {
     const problems = result.error.issues
@@ -133,5 +186,12 @@ export function loadAppConfig(
     internalApiKey: env.INTERNAL_API_KEY ?? null,
     internalCallerRoleArns: env.INTERNAL_CALLER_ROLE_ARNS,
     idempotencyEncryptionKeys: env.IDEMPOTENCY_ENCRYPTION_KEYS,
+    ai: {
+      transport:
+        env.AI_TRANSPORT ?? (env.AWS_LAMBDA_FUNCTION_NAME ? 'lambda' : 'http'),
+      functionArn: env.AI_FUNCTION_ARN ?? null,
+      apiUrl: env.AI_API_URL?.replace(/\/+$/, '') ?? null,
+      timeoutMs: env.AI_TIMEOUT_MS ?? DEFAULT_AI_TIMEOUT_MS,
+    },
   };
 }

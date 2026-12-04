@@ -4,9 +4,11 @@ El backend corre en **una Lambda** detrás de **API Gateway HTTP API**, dentro d
 
 ```text
 Front ──JWT──▶ API Gateway ──▶ Lambda mincome-backend (alias live) ──IAM──▶ RDS Proxy ──▶ RDS
-                 │  · /api/v1/* con autorizador JWT de Cognito           (VPC, sin NAT)
-                 │  · /api/v1/internal/* con IAM (solo mincome-ai-wrapper)
-                 │  · /api/v1/health sin autorización
+                 │  · /api/v1/* con autorizador JWT de Cognito    (VPC, sin NAT)
+                 │  · /api/v1/health sin autorización                   │
+                 │                                                      └─ POST /chat: lambda:InvokeFunction
+                 │                                                         por el VPC endpoint de Lambda
+                 │                                                         ──▶ Lambda mincome-ai-wrapper
 Cognito ──Post confirmation──▶ Lambda
 EventBridge Scheduler ──{"job":"daily"}──▶ Lambda
 CodeDeploy (hook PreTraffic) ──{"job":"migrate"}──▶ versión nueva, antes de recibir tráfico
@@ -14,7 +16,7 @@ CodeDeploy (hook PreTraffic) ──{"job":"migrate"}──▶ versión nueva, an
 
 | Pieza | Dónde vive |
 |---|---|
-| RDS, RDS Proxy, usuaria `mincome_app`, security groups | [`terraform/`](../terraform/README.md) |
+| VPC, RDS, RDS Proxy, Cognito, VPC endpoint de Lambda, rol de la Lambda de IA, roles de despliegue | [`terraform/`](../terraform/README.md) |
 | Lambda, API Gateway, Scheduler, alarmas, hook de migraciones | [`template.yaml`](../template.yaml) (AWS SAM) |
 | Despliegue | [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml), con OIDC |
 | Pruebas, incluido el paquete de la Lambda | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) |
@@ -25,60 +27,58 @@ CodeDeploy (hook PreTraffic) ──{"job":"migrate"}──▶ versión nueva, an
 
 | Archivo | Tamaño aprox. |
 |---|---|
-| `lambda.js`: el código de la app y solo lo que usa de sus dependencias, minificado | 4.3 MB |
-| `lambda.js.map`: para que los errores en CloudWatch digan archivo y línea del código fuente | 4.6 MB |
+| `lambda.js`: el código de la app y solo lo que usa de sus dependencias (incluido `@aws-sdk/client-lambda`), minificado | 4.5 MB |
+| `lambda.js.map`: para que los errores en CloudWatch digan archivo y línea del código fuente | 4.9 MB |
 | `lambda.js.LEGAL.txt`: las licencias de las dependencias | 7 KB |
 
-Unos **2.2 MB en zip**. No sube `node_modules` (289 MB con las devDependencies), `src/`, `test/` ni los `.ts`. Se empaqueta la salida de `nest build` y no los `.ts` porque esbuild no emite la metadata de los decoradores que la inyección de dependencias de Nest necesita.
+Unos **2.4 MB en zip**. No sube `node_modules` (289 MB con las devDependencies), `src/`, `test/` ni los `.ts`. Se empaqueta la salida de `nest build` y no los `.ts` porque esbuild no emite la metadata de los decoradores que la inyección de dependencias de Nest necesita.
 
 `npm run test:lambda-bundle` corre las e2e de la Lambda contra ese archivo, copiado a una carpeta sin `node_modules` como `/var/task` en AWS. Así, si al paquete le falta algo, falla en CI y no en producción. CI lo corre en cada PR.
 
 ## Primera vez
 
-1. **Terraform** (`terraform/README.md`): RDS, la usuaria de la app y RDS Proxy. Anota sus salidas.
-2. **Llave de idempotencia** en Secrets Manager. Cifra las respuestas guardadas por `Idempotency-Key`, que traen datos financieros:
+1. **Infraestructura y variables de GitHub**: sigue [`terraform/README.md`](../terraform/README.md). Ahí están el bootstrap (incluido el rol `mincome-backend-deploy` que asume este repo por OIDC desde el ambiente `production`), la plataforma (VPC, RDS y RDS Proxy, Cognito, la llave de idempotencia en Secrets Manager, el VPC endpoint de Lambda, la Lambda de IA) y qué salida va en cada variable del ambiente `production`. Este documento no las repite. Las que lee [`deploy.yml`](../.github/workflows/deploy.yml) y el parámetro de [`template.yaml`](../template.yaml) que llenan:
 
-   ```bash
-   aws secretsmanager create-secret --name mincome/backend/idempotency-keys \
-     --secret-string "$(openssl rand -base64 48)"
-   ```
-
-   Para rotarla, pon la nueva primero y la anterior después, separadas por coma. Cuando pasen 24 horas (lo que dura una llave), quita la anterior.
-3. **Rol de despliegue para GitHub (OIDC).** Necesitas el proveedor OIDC `token.actions.githubusercontent.com` en la cuenta (uno por cuenta) y un rol que solo pueda asumir este repo desde el ambiente `production`:
-
-   ```json
-   {
-     "Effect": "Allow",
-     "Principal": { "Federated": "arn:aws:iam::<cuenta>:oidc-provider/token.actions.githubusercontent.com" },
-     "Action": "sts:AssumeRoleWithWebIdentity",
-     "Condition": {
-       "StringEquals": {
-         "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-         "token.actions.githubusercontent.com:sub": "repo:RaulHMV/mincome-backend:environment:production"
-       }
-     }
-   }
-   ```
-
-   Sus permisos son los que necesita `sam deploy` sobre este stack: CloudFormation, el bucket de SAM en S3, Lambda, API Gateway, IAM (crear los roles del stack), Logs, Scheduler, SQS, SNS, CloudWatch y CodeDeploy. Además, `secretsmanager:GetSecretValue` sobre la llave de idempotencia y `lambda:InvokeFunction` sobre la función, para las migraciones del primer despliegue. Limítalos a los recursos `mincome-backend*` donde se pueda.
-4. **Ambiente `production` en GitHub** (Settings → Environments), con revisores obligatorios y estas variables (no son secretos):
-
-   | Variable | De dónde sale |
+   | Variable | Parámetro |
    |---|---|
-   | `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN` | La cuenta y el rol del paso 3 |
-   | `PRIVATE_SUBNET_IDS` | `terraform output private_subnet_ids`, separadas por coma |
-   | `LAMBDA_SECURITY_GROUP_ID` | `terraform output backend_lambda_security_group_id` |
-   | `DATABASE_PROXY_ENDPOINT` | `terraform output database_proxy_endpoint` |
-   | `DATABASE_PROXY_RESOURCE_ID` | `terraform output database_proxy_resource_id` |
-   | `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_IDS` | El user pool y los app clients del front (web y móvil) |
-   | `WEB_APP_ORIGIN` | Origen del front, por ejemplo `https://app.mincome.mx` |
-   | `AI_WRAPPER_ROLE_ARN` | Rol de la Lambda de `mincome-ai-wrapper`; vacío deja cerradas `/internal/*` |
-   | `IDEMPOTENCY_KEYS_SECRET_ARN` | El secreto del paso 2 |
-   | `ALARM_EMAIL` | Quién recibe las alarmas (opcional) |
+   | `PRIVATE_SUBNET_IDS`, `LAMBDA_SECURITY_GROUP_ID` | `PrivateSubnetIds`, `LambdaSecurityGroupId` |
+   | `DATABASE_PROXY_ENDPOINT`, `DATABASE_PROXY_RESOURCE_ID` | `DatabaseProxyEndpoint`, `DatabaseProxyResourceId` |
+   | `DATABASE_USER` | `DatabaseUser`: la usuaria con la que la Lambda pide el token IAM (terraform usa la maestra, `mincome_admin`). Vacía usa `mincome_admin` |
+   | `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_IDS` | `CognitoUserPoolId`, `CognitoClientIds` |
+   | `WEB_APP_ORIGIN` | `WebAppOrigin` |
+   | `AI_FUNCTION_ARN` | `AiFunctionArn`: la Lambda de `mincome-ai-wrapper` que invoca `POST /chat`. Vacía, el chat responde 503 `ai_unavailable` |
+   | `AI_WRAPPER_ROLE_ARN` | `AiWrapperRoleArn`: único rol aceptado en `/internal/*`; vacía las deja cerradas |
+   | `IDEMPOTENCY_KEYS_SECRET_ARN` | `IdempotencyKeysSecretArn` |
+   | `ALARM_EMAIL` | `AlarmEmail` (opcional) |
 
-5. **Desplegar**: Actions → Deploy → Run workflow.
-6. **Trigger de Cognito**: en el user pool, pon como *Post confirmation* la salida `BackendFunctionAliasArn`. Hazlo desde la consola o desde la infraestructura que maneja el pool. Con `aws cognito-idp update-user-pool`, todo lo que no mandes vuelve a su valor por omisión.
-7. **mincome-ai-wrapper** agrega su ruta `POST /chat` al mismo API con el export `mincome-backend-HttpApiId`.
+   La llave de idempotencia cifra las respuestas guardadas por `Idempotency-Key`. Para rotarla, pon la nueva primero y la anterior después, separadas por coma; cuando pasen 24 horas (lo que dura una llave), quita la anterior.
+2. **Desplegar**: Actions → Deploy → Run workflow. El backend va antes que `mincome-ai-wrapper`: solo invoca la IA al atender un `POST /chat`.
+3. **Trigger de Cognito**: en el user pool, pon como *Post confirmation* la salida `BackendFunctionAliasArn`. Hazlo desde la consola o desde la infraestructura que maneja el pool. Con `aws cognito-idp update-user-pool`, todo lo que no mandes vuelve a su valor por omisión.
+
+## Cómo llega el chat a la IA
+
+El front solo habla con el backend. `POST /api/v1/chat` revisa premium, aparta una consulta de la cuota del mes (`cuotas_ia`), arma el historial de la conversación e **invoca la Lambda de `mincome-ai-wrapper`** con `@aws-sdk/client-lambda` (`InvokeCommand`, `RequestResponse`). La invocación sale de la VPC por el **VPC endpoint de Lambda** que crea terraform (no hay NAT) y el rol del backend solo tiene `lambda:InvokeFunction` sobre `AiFunctionArn`.
+
+El payload es un evento de API Gateway HTTP API 2.0 para `POST /v1/chat`, con el `Authorization` del usuario en `x-user-authorization`: la IA lo usa para leer los datos del usuario en este mismo API. Si la IA contesta, se guardan en una transacción los dos mensajes (`mensajes_chat`), la conversación y los tokens. Si algo falla (IA caída, `FunctionError`, respuesta que no cumple el contrato, más de `AI_TIMEOUT_MS`, conversación ajena), se devuelve la consulta apartada y no se guarda nada.
+
+| Variable de la Lambda | Valor |
+|---|---|
+| `AI_TRANSPORT` | `lambda` en AWS. En local, `http`: `POST {AI_API_URL}/v1/chat` con `x-internal-api-key: INTERNAL_API_KEY` |
+| `AI_FUNCTION_ARN` | Parámetro `AiFunctionArn` |
+| `AI_TIMEOUT_MS` | 25000 por omisión (máx. 28000): API Gateway corta a los 30 s |
+
+Errores: `ai_unavailable` con 503 (IA sin configurar), 502 (falló o respondió algo inválido) o 504 (no respondió a tiempo); `premium_required` 403; `quota_exceeded` 429.
+
+## Endpoints
+
+Además de los anteriores, todos bajo `/api/v1` y con el JWT de Cognito:
+
+| Ruta | Qué hace |
+|---|---|
+| `POST /chat` | Solo premium. Cuerpo `{ message, conversationId? }` (máx. 2000 caracteres). Responde `{ conversationId, answer, strategy, toolsUsed, aiUsage: { period, queriesUsed, tokensUsed } }` |
+| `GET /conversations`, `GET /conversations/:id`, `DELETE /conversations/:id` | Historial del chat (premium); ver el README |
+| `GET /balances/summary?date` | `{ date, freeBalance, creditUsed, pocketsBalance, netWorth }` al día `date` (hoy en la zona del usuario si no se manda) |
+| `GET /transactions?page&pageSize&from&to&type&categoryId&accountId&cardId&search` | `Page<Transaction>`, del más reciente al más viejo. `search` busca en concepto, comercio y notas |
 
 ## Cada despliegue
 
@@ -97,11 +97,11 @@ Para regresar a la versión anterior sin desplegar: `aws lambda update-alias --f
 
 | Práctica | Cómo |
 |---|---|
-| Paquete mínimo | esbuild con tree-shaking y minificado: ~2.2 MB en zip (arriba) |
+| Paquete mínimo | esbuild con tree-shaking y minificado: ~2.4 MB en zip (arriba) |
 | Graviton | `arm64`: más barato por milisegundo que x86 |
 | Arranque en frío una vez | La app de Nest y el pool se arman fuera del handler y se reutilizan entre invocaciones (`src/lambda.ts`) |
 | Pool chico | 2 conexiones por instancia, sin mínimo: cada instancia atiende una petición a la vez y RDS Proxy reparte. Las e2e pasan con 1 |
-| Sin contraseñas | Token IAM para RDS Proxy (`DB_IAM_AUTH`); el rol solo tiene `rds-db:connect` sobre la usuaria de la app |
+| Sin contraseñas | Token IAM para RDS Proxy (`DB_IAM_AUTH`); el rol solo tiene `rds-db:connect` sobre `DatabaseUser` y `lambda:InvokeFunction` sobre la Lambda de IA |
 | Versiones y alias | `AutoPublishAlias: live`: API Gateway, Cognito y Scheduler apuntan al alias, y regresar es mover el alias |
 | Despliegue seguro | CodeDeploy con hook de migraciones y rollback automático por alarmas |
 | Logs | Una línea JSON por log (Nest), grupo con retención de 30 días. Formato `Text`: el filtro por nivel del formato `JSON` de Lambda no entiende los niveles de Nest |
@@ -114,7 +114,7 @@ Para regresar a la versión anterior sin desplegar: `aws lambda update-alias --f
 | Práctica | Cómo |
 |---|---|
 | Autenticación en la orilla | Autorizador JWT de Cognito por omisión (issuer y audiencias = app clients) |
-| Rutas internas | `/api/v1/internal/*` con IAM; la Lambda además revisa que quien firma sea `AiWrapperRoleArn` |
+| Rutas internas | `/api/v1/internal/*` con IAM; la Lambda además revisa que quien firma sea `AiWrapperRoleArn`. El chat ya no pasa por aquí: el backend invoca la IA directamente |
 | CORS sin invocar la Lambda | Un método por ruta (no `ANY`), así API Gateway contesta el preflight `OPTIONS` sin pasar por el autorizador. Orígenes, headers y `MaxAge` explícitos |
 | Throttling | 50 req/s sostenidas y ráfagas de 100 (parámetros) |
 | Access logs | JSON con id, ruta, estado y latencias; sin correo ni claims |
@@ -125,7 +125,7 @@ Para regresar a la versión anterior sin desplegar: `aws lambda update-alias --f
 |---|---|
 | Red privada | Sin acceso público. Security groups encadenados: Lambda → proxy → base; los CIDR solo para administrar |
 | TLS | El proxy exige TLS y la app verifica el certificado (los de RDS Proxy son de ACM, que Node ya reconoce) |
-| Mínimo privilegio | `mincome_app` es dueña de la base, no `rds_superuser`. El proxy lee su contraseña de Secrets Manager; nadie más |
+| Mínimo privilegio | Ver [`terraform/README.md`](../terraform/README.md): qué usuaria usa la Lambda (`DatabaseUser`) y quién lee su contraseña |
 | Protección | `deletion_protection` y snapshot final por omisión; backups de 7 días; almacenamiento cifrado |
 | Logs | Exportados a CloudWatch con retención, en vez de grupos que crecen sin fin |
 | Alta disponibilidad | `database_multi_az` (apagado por costo; recomendado en producción) |

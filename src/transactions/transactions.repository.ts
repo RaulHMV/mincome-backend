@@ -8,7 +8,24 @@ import type {
   DbFlowType,
   DbPaymentMethod,
 } from '../common/enums';
+import { offsetOf, type PageRequest } from '../common/pagination';
 import { Transaction } from './transaction.entity';
+
+/** Filtros de GET /transactions, ya con los valores de la BD. */
+export interface TransactionFilters {
+  from?: string;
+  to?: string;
+  type?: DbFlowType;
+  categoryId?: number;
+  accountId?: string;
+  cardId?: string;
+  search?: string;
+}
+
+/** Escapa los comodines de LIKE (el escape por omisión de PostgreSQL es `\`). */
+export function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
 
 export interface TransactionViewRow {
   id: string;
@@ -95,6 +112,48 @@ export class TransactionsRepository {
        ORDER BY t.fecha, t.creado_en`,
       [transactionIds, userId],
     );
+  }
+
+  /** La más reciente primero: fecha, hora (sin hora al final del día) y alta. */
+  async findPage(
+    userId: string,
+    filters: TransactionFilters,
+    page: PageRequest,
+  ): Promise<{ rows: TransactionViewRow[]; total: number }> {
+    const params = [
+      userId,
+      filters.from ?? null,
+      filters.to ?? null,
+      filters.type ?? null,
+      filters.categoryId ?? null,
+      filters.accountId ?? null,
+      filters.cardId ?? null,
+      filters.search ? `%${escapeLike(filters.search)}%` : null,
+    ];
+    const where = `
+      WHERE t.usuario_id = $1
+        AND ($2::date IS NULL OR t.fecha >= $2::date)
+        AND ($3::date IS NULL OR t.fecha <= $3::date)
+        AND ($4::text IS NULL OR t.tipo_flujo::text = $4::text)
+        AND ($5::int IS NULL OR t.categoria_id = $5::int)
+        AND ($6::uuid IS NULL OR t.cuenta_id = $6::uuid)
+        AND ($7::uuid IS NULL OR t.tarjeta_id = $7::uuid)
+        AND ($8::text IS NULL OR t.concepto ILIKE $8::text
+             OR t.alias_comercial ILIKE $8::text OR t.notas ILIKE $8::text)`;
+    const [rows, [{ total }]] = await Promise.all([
+      this.dataSource.query(
+        `${TRANSACTION_VIEW_SELECT}
+         ${where}
+         ORDER BY t.fecha DESC, t.hora DESC NULLS LAST, t.creado_en DESC, t.id DESC
+         LIMIT $9 OFFSET $10`,
+        [...params, page.pageSize, offsetOf(page)],
+      ) as Promise<TransactionViewRow[]>,
+      this.dataSource.query(
+        `SELECT count(*)::int AS total FROM transacciones t ${where}`,
+        params,
+      ) as Promise<{ total: number }[]>,
+    ]);
+    return { rows, total };
   }
 
   /** La fila para editar, bloqueada hasta que termine la transacción de BD. */

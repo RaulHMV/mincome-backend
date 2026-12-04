@@ -16,6 +16,7 @@ export type ApiErrorCode =
   | 'idempotency_key_in_use'
   | 'idempotency_key_reused'
   | 'quota_exceeded'
+  | 'ai_unavailable'
   | 'internal_error';
 
 export type FieldErrors = Record<string, string>;
@@ -101,6 +102,28 @@ export class QuotaExceededError extends ApiError {
       HttpStatus.TOO_MANY_REQUESTS,
       'quota_exceeded',
       'Ya usaste todas las consultas o los tokens de Piggy de este mes.',
+    );
+  }
+}
+
+/** Piggy (el API de IA) no está configurado, falló o tardó demasiado. La consulta no cuenta. */
+export class AiUnavailableError extends ApiError {
+  constructor(
+    status:
+      | HttpStatus.BAD_GATEWAY
+      | HttpStatus.SERVICE_UNAVAILABLE
+      | HttpStatus.GATEWAY_TIMEOUT = HttpStatus.BAD_GATEWAY,
+    message = 'Piggy no está disponible en este momento. Intenta de nuevo en unos minutos.',
+  ) {
+    super(status, 'ai_unavailable', message);
+  }
+}
+
+export class AiTimeoutError extends AiUnavailableError {
+  constructor() {
+    super(
+      HttpStatus.GATEWAY_TIMEOUT,
+      'Piggy tardó demasiado en responder. Intenta de nuevo.',
     );
   }
 }

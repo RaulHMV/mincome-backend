@@ -1,38 +1,25 @@
 variable "aws_region" {
-  description = "AWS region where the Mincome database service is deployed."
+  description = "AWS region of every Mincome resource."
   type        = string
-  default     = "us-east-1"
+  default     = "us-east-2"
 }
 
-variable "vpc_id" {
-  description = "VPC hosting the private database subnets."
+variable "vpc_cidr" {
+  description = "CIDR of the Mincome VPC. It only has private subnets (no internet gateway, no NAT)."
   type        = string
-}
-
-variable "private_subnet_ids" {
-  description = "At least two private subnet IDs in different Availability Zones."
-  type        = list(string)
-
-  validation {
-    condition     = length(var.private_subnet_ids) >= 2
-    error_message = "Provide at least two private subnet IDs."
-  }
-}
-
-variable "database_allowed_cidr_blocks" {
-  description = "Admin networks (where Terraform or a VPN runs) allowed to reach PostgreSQL directly. The backend Lambda goes through the RDS Proxy instead."
-  type        = list(string)
+  default     = "10.20.0.0/16"
 }
 
 variable "database_name" {
-  description = "Logical PostgreSQL database name."
+  description = "Logical PostgreSQL database that the TypeORM migrations populate."
   type        = string
   default     = "mincome"
 }
 
-variable "database_host" {
-  description = "PostgreSQL endpoint used by the PostgreSQL provider to create the database."
+variable "database_master_username" {
+  description = "RDS master user. The backend connects as this user through RDS Proxy with an IAM token; its password lives in a Secrets Manager secret managed (and rotated) by RDS."
   type        = string
+  default     = "mincome_admin"
 }
 
 variable "database_port" {
@@ -41,16 +28,10 @@ variable "database_port" {
   default     = 5432
 }
 
-variable "database_admin_username" {
-  description = "RDS master username."
+variable "database_engine_version" {
+  description = "PostgreSQL major version."
   type        = string
-  sensitive   = true
-}
-
-variable "database_admin_password" {
-  description = "RDS master password."
-  type        = string
-  sensitive   = true
+  default     = "16"
 }
 
 variable "database_instance_class" {
@@ -65,14 +46,8 @@ variable "database_storage_gb" {
   default     = 20
 }
 
-variable "database_app_username" {
-  description = "PostgreSQL user the backend connects as (through the RDS Proxy). It owns the database, without rds_superuser."
-  type        = string
-  default     = "mincome_app"
-}
-
 variable "database_multi_az" {
-  description = "Standby replica in a second Availability Zone. Recommended in production; it doubles the instance cost."
+  description = "Standby replica in a second Availability Zone. It doubles the instance cost."
   type        = bool
   default     = false
 }
@@ -93,4 +68,22 @@ variable "log_retention_days" {
   description = "Days to keep the RDS logs in CloudWatch."
   type        = number
   default     = 30
+}
+
+variable "web_app_callback_urls" {
+  description = "OAuth callback URLs of the web app client (only used if the hosted UI is enabled later)."
+  type        = list(string)
+  default     = ["http://localhost:5173/"]
+}
+
+variable "cognito_deletion_protection" {
+  description = "Block deleting the Cognito user pool."
+  type        = bool
+  default     = true
+}
+
+variable "post_confirmation_lambda_arn" {
+  description = "Backend `live` alias ARN (SAM output BackendFunctionAliasArn) used as the Cognito Post confirmation trigger. Empty until the backend is deployed once."
+  type        = string
+  default     = ""
 }

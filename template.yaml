@@ -24,8 +24,8 @@ Parameters:
     Default: mincome
   DatabaseUser:
     Type: String
-    Default: mincome_app
-    Description: PostgreSQL user the Lambda connects as with an IAM token (terraform output database_app_username).
+    Default: mincome_admin
+    Description: PostgreSQL user the Lambda connects as with an IAM token (terraform output database_user).
   CognitoUserPoolId:
     Type: String
     AllowedPattern: ^[a-z]{2}(-[a-z]+)+-\d_[0-9A-Za-z]+$
@@ -35,11 +35,16 @@ Parameters:
   WebAppOrigin:
     Type: String
     AllowedPattern: ^https://[^/]+$
-    Description: Origin of the web app, e.g. https://app.example.com. The Capacitor origins (capacitor://localhost, https://localhost) are always allowed.
+    Description: Origin of the web app, e.g. https://app.example.com. https://localhost (Capacitor Android) is always allowed, so it cannot be this value.
   AiWrapperRoleArn:
     Type: String
     Default: ""
     Description: IAM role of the mincome-ai-wrapper Lambda, the only caller allowed on /internal/*. Empty keeps them closed.
+  AiFunctionArn:
+    Type: String
+    Default: ""
+    AllowedPattern: ^(arn:aws[a-z-]*:lambda:[a-z0-9-]+:\d{12}:function:[A-Za-z0-9_-]+(:[A-Za-z0-9_$-]+)?)?$
+    Description: ARN of the mincome-ai-wrapper Lambda (terraform output ai_function_arn) that POST /api/v1/chat invokes through the Lambda VPC endpoint. Empty makes the chat answer 503 ai_unavailable.
   IdempotencyKeysSecretArn:
     Type: String
     Description: Secrets Manager secret whose plain-text value is IDEMPOTENCY_ENCRYPTION_KEYS (one or more 32+ character keys, comma separated, newest first).
@@ -67,6 +72,7 @@ Parameters:
 Conditions:
   HasReservedConcurrency: !Not [!Equals [!Ref ReservedConcurrency, 0]]
   HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
+  HasAiFunction: !Not [!Equals [!Ref AiFunctionArn, ""]]
 
 Resources:
   # ---------------------------------------------------------------- Lambda
@@ -97,8 +103,8 @@ Resources:
         Hooks:
           PreTraffic: !Ref MigrationsHookFunction
         Alarms:
+          # Api5xxAlarm no va aquí: depende del HttpApi, que depende del alias (ciclo).
           - !Ref BackendErrorsAlarm
-          - !Ref Api5xxAlarm
       Tracing: Active
       ReservedConcurrentExecutions: !If [HasReservedConcurrency, !Ref ReservedConcurrency, !Ref AWS::NoValue]
       VpcConfig:
@@ -124,18 +130,30 @@ Resources:
           COGNITO_CLIENT_IDS: !Join [",", !Ref CognitoClientIds]
           CORS_ORIGINS: !Join [",", [!Ref WebAppOrigin, "capacitor://localhost", "https://localhost"]]
           INTERNAL_CALLER_ROLE_ARNS: !Ref AiWrapperRoleArn
+          # POST /chat invoca la Lambda de mincome-ai-wrapper con el SDK a
+          # través del VPC endpoint de Lambda (lo crea terraform; no hay NAT).
+          AI_TRANSPORT: lambda
+          AI_FUNCTION_ARN: !Ref AiFunctionArn
           # Se resuelve al desplegar; queda cifrada con KMS en la
           # configuración de la Lambda. Leerla en tiempo de ejecución
           # necesitaría un VPC endpoint de Secrets Manager (no hay NAT).
           IDEMPOTENCY_ENCRYPTION_KEYS: !Sub "{{resolve:secretsmanager:${IdempotencyKeysSecretArn}}}"
       Policies:
         # Lo único que la Lambda puede hacer en AWS además de lo de VPC, logs
-        # y X-Ray que agrega SAM: conectarse al proxy como DatabaseUser.
+        # y X-Ray que agrega SAM: conectarse al proxy como DatabaseUser e
+        # invocar la Lambda de IA.
         - Statement:
             - Sid: ConnectToRdsProxyWithIamToken
               Effect: Allow
               Action: rds-db:connect
               Resource: !Sub arn:${AWS::Partition}:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:${DatabaseProxyResourceId}/${DatabaseUser}
+            - !If
+              - HasAiFunction
+              - Sid: InvokeAiFunction
+                Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Ref AiFunctionArn
+              - !Ref AWS::NoValue
       Events:
         # Un método por ruta, no ANY: así el preflight de CORS (OPTIONS) lo
         # contesta API Gateway sin pasar por el autorizador ni por la Lambda.
@@ -295,7 +313,10 @@ Resources:
       CorsConfiguration:
         # Una lista literal: si AllowOrigins fuera un !Ref, SAM tomaría todo
         # el bloque como intrínseca y perdería headers, métodos y MaxAge.
-        AllowOrigins: [!Ref WebAppOrigin, "capacitor://localhost", "https://localhost"]
+        # API Gateway solo acepta orígenes http(s); capacitor://localhost (iOS)
+        # se rechaza al crear el API, así que la app de iOS debe usar
+        # CapacitorHttp (peticiones nativas, sin CORS).
+        AllowOrigins: [!Ref WebAppOrigin, "https://localhost"]
         AllowMethods: [GET, POST, PUT, PATCH, DELETE]
         AllowHeaders: [authorization, content-type, idempotency-key]
         ExposeHeaders: [idempotent-replayed, retry-after]
@@ -421,7 +442,7 @@ Outputs:
     Description: Base URL of the API (VITE_API_URL in the front).
     Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/api/v1
   HttpApiId:
-    Description: For mincome-ai-wrapper to add its POST /chat route to the same API.
+    Description: Id of the backend HTTP API.
     Value: !Ref HttpApi
     Export:
       Name: !Sub ${AWS::StackName}-HttpApiId

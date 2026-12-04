@@ -25,6 +25,12 @@ describe('loadAppConfig', () => {
       internalApiKey: null,
       internalCallerRoleArns: [],
       idempotencyEncryptionKeys: [],
+      ai: {
+        transport: 'http',
+        functionArn: null,
+        apiUrl: null,
+        timeoutMs: 25_000,
+      },
     });
   });
 
@@ -73,5 +79,36 @@ describe('loadAppConfig', () => {
     expect(() =>
       loadAppConfig(readerOf({ ...VALID, INTERNAL_API_KEY: 'corta' })),
     ).toThrow('INTERNAL_API_KEY must have at least 32 characters');
+  });
+
+  it('lee el API de IA: lambda en Lambda, http fuera', () => {
+    const arn =
+      'arn:aws:lambda:us-east-1:123456789012:function:mincome-ai-wrapper:live';
+    expect(
+      loadAppConfig(
+        readerOf({
+          ...VALID,
+          AWS_LAMBDA_FUNCTION_NAME: 'mincome-backend',
+          AI_FUNCTION_ARN: arn,
+          AI_TIMEOUT_MS: '20000',
+        }),
+      ).ai,
+    ).toEqual({
+      transport: 'lambda',
+      functionArn: arn,
+      apiUrl: null,
+      timeoutMs: 20_000,
+    });
+    expect(
+      loadAppConfig(
+        readerOf({ ...VALID, AI_API_URL: 'http://localhost:3001/' }),
+      ).ai,
+    ).toMatchObject({ transport: 'http', apiUrl: 'http://localhost:3001' });
+    expect(() =>
+      loadAppConfig(readerOf({ ...VALID, AI_FUNCTION_ARN: 'mincome-ai' })),
+    ).toThrow('AI_FUNCTION_ARN must look like');
+    expect(() =>
+      loadAppConfig(readerOf({ ...VALID, AI_TIMEOUT_MS: '60000' })),
+    ).toThrow('AI_TIMEOUT_MS must be at most 28000');
   });
 });
