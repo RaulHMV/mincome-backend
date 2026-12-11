@@ -56,6 +56,9 @@ jobs:
           role-to-assume: ${{ env.AWS_DEPLOY_ROLE_ARN }}
           role-session-name: mincome-backend-deploy-${{ github.run_id }}
           aws-region: ${{ env.AWS_REGION }}
+      # Paso aparte: lo que escribe en $GITHUB_ENV solo lo ven los pasos siguientes.
+      - name: URL del API (la publica Terraform)
+        run: bash scripts/load-ssm-config.sh BACKEND_API_ENDPOINT
 
       - name: Construir el paquete
         run: |
@@ -100,7 +103,6 @@ jobs:
 
       - name: Smoke test (si falla, live regresa a la versión anterior)
         run: |
-          bash scripts/load-ssm-config.sh BACKEND_API_ENDPOINT
           url="$BACKEND_API_ENDPOINT/api/v1/health"
           if curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$url"; then
             echo
