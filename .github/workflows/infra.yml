@@ -64,19 +64,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Cargar configuración de production
+      - name: Cuenta y región de production
         working-directory: .
+        run: bash scripts/load-deploy-config.sh deploy/production.env AWS_REGION AWS_ACCOUNT_ID
+      # El bucket y el rol los creó terraform/bootstrap con estos nombres.
+      - name: Bucket del estado y rol de Terraform
         run: |
-          bash scripts/load-deploy-config.sh deploy/production.env \
-            AWS_REGION TF_STATE_BUCKET AWS_TERRAFORM_ROLE_ARN
-          # Solo puede faltar en la primera corrida, antes de desplegar el backend.
-          if [ -z "$POST_CONFIRMATION_LAMBDA_ARN" ]; then
-            POST_CONFIRMATION_LAMBDA_ARN=$(grep -E '^POST_CONFIRMATION_LAMBDA_ARN=' deploy/production.env | cut -d= -f2- | tr -d '\r' || true)
+          if [ -z "$TF_STATE_BUCKET" ]; then
+            echo "TF_STATE_BUCKET=mincome-terraform-state-${AWS_ACCOUNT_ID}" >>"$GITHUB_ENV"
           fi
-          if [ -z "$POST_CONFIRMATION_LAMBDA_ARN" ]; then
-            echo "::warning::POST_CONFIRMATION_LAMBDA_ARN vacía: Cognito queda sin trigger post-confirmation"
+          if [ -z "$AWS_TERRAFORM_ROLE_ARN" ]; then
+            echo "AWS_TERRAFORM_ROLE_ARN=arn:aws:iam::${AWS_ACCOUNT_ID}:role/mincome-terraform" >>"$GITHUB_ENV"
           fi
-          echo "TF_VAR_post_confirmation_lambda_arn=$POST_CONFIRMATION_LAMBDA_ARN" >>"$GITHUB_ENV"
       - name: TF_VAR_aws_region
         run: echo "TF_VAR_aws_region=$AWS_REGION" >>"$GITHUB_ENV"
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
@@ -88,6 +87,20 @@ jobs:
           role-to-assume: ${{ env.AWS_TERRAFORM_ROLE_ARN }}
           role-session-name: mincome-terraform-${{ github.run_id }}
           aws-region: ${{ env.AWS_REGION }}
+      # El despliegue del backend publica el alias de su Lambda en SSM. Antes del
+      # primer deploy no existe y Cognito queda sin trigger; se corrige corriendo
+      # este workflow otra vez después.
+      - name: Trigger post-confirmation de Cognito
+        run: |
+          arn=$POST_CONFIRMATION_LAMBDA_ARN
+          if [ -z "$arn" ]; then
+            arn=$(aws ssm get-parameter --name /mincome/production/POST_CONFIRMATION_LAMBDA_ARN \
+              --query Parameter.Value --output text 2>/dev/null || true)
+          fi
+          if [ -z "$arn" ]; then
+            echo "::warning::Todavía no hay backend desplegado: Cognito queda sin trigger post-confirmation. Vuelve a correr Infra después del primer Deploy."
+          fi
+          echo "TF_VAR_post_confirmation_lambda_arn=$arn" >>"$GITHUB_ENV"
       - name: terraform init
         run: terraform init -input=false -backend-config="bucket=$TF_STATE_BUCKET" -backend-config="region=$TF_VAR_aws_region"
       - run: terraform plan -input=false -out=tfplan

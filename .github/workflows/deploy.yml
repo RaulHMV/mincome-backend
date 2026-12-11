@@ -43,12 +43,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Cargar configuración de production
+      - name: Cuenta y región de production
+        run: bash scripts/load-deploy-config.sh deploy/production.env AWS_REGION AWS_ACCOUNT_ID
+      # El rol lo creó terraform/bootstrap con este nombre en la cuenta.
+      - name: Rol de despliegue
         run: |
-          bash scripts/load-deploy-config.sh deploy/production.env \
-            AWS_REGION AWS_DEPLOY_ROLE_ARN PRIVATE_SUBNET_IDS LAMBDA_SECURITY_GROUP_ID \
-            DATABASE_PROXY_ENDPOINT DATABASE_PROXY_RESOURCE_ID COGNITO_USER_POOL_ID \
-            COGNITO_CLIENT_IDS AI_WRAPPER_ROLE_ARN AI_FUNCTION_ARN IDEMPOTENCY_KEYS_SECRET_ARN DATABASE_USER
+          if [ -z "$AWS_DEPLOY_ROLE_ARN" ]; then
+            echo "AWS_DEPLOY_ROLE_ARN=arn:aws:iam::${AWS_ACCOUNT_ID}:role/mincome-backend-deploy" >>"$GITHUB_ENV"
+          fi
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
@@ -61,6 +63,14 @@ jobs:
           role-to-assume: ${{ env.AWS_DEPLOY_ROLE_ARN }}
           role-session-name: mincome-backend-deploy-${{ github.run_id }}
           aws-region: ${{ env.AWS_REGION }}
+
+      # Lo que publicó Terraform (workflow Infra): subredes, base, Cognito, etc.
+      - name: Cargar la configuración de la infraestructura
+        run: |
+          bash scripts/load-ssm-config.sh \
+            PRIVATE_SUBNET_IDS LAMBDA_SECURITY_GROUP_ID DATABASE_PROXY_ENDPOINT \
+            DATABASE_PROXY_RESOURCE_ID DATABASE_USER COGNITO_USER_POOL_ID \
+            COGNITO_CLIENT_IDS IDEMPOTENCY_KEYS_SECRET_ARN AI_WRAPPER_ROLE_ARN AI_FUNCTION_ARN
 
       # El paquete ya se probó en CI (npm run test:lambda-bundle).
       - run: npm ci
@@ -90,6 +100,21 @@ jobs:
             --no-confirm-changeset \
             --no-fail-on-empty-changeset \
             --parameter-overrides "${overrides[@]}"
+
+      # Para el wrapper de IA (BACKEND_API_URL) y para el trigger de Cognito
+      # (workflow Infra): salen del stack, así que se publican aquí.
+      - name: Publicar la URL del API y el trigger de Cognito en SSM
+        run: |
+          output() {
+            aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
+              --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
+          }
+          api_url=$(output ApiUrl)
+          # El wrapper agrega /api/v1 por su cuenta.
+          aws ssm put-parameter --name /mincome/production/BACKEND_API_URL \
+            --value "${api_url%/api/v1}" --type String --overwrite
+          aws ssm put-parameter --name /mincome/production/POST_CONFIRMATION_LAMBDA_ARN \
+            --value "$(output BackendFunctionAliasArn)" --type String --overwrite
 
       # En los despliegues siguientes las corre el hook PreTraffic antes de
       # mover el alias; el primero crea el alias sin pasar por CodeDeploy.

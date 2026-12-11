@@ -37,7 +37,7 @@ Unos **2.4 MB en zip**. No sube `node_modules` (289 MB con las devDependencies),
 
 ## Primera vez
 
-1. **Infraestructura y variables de GitHub**: sigue [`terraform/README.md`](../terraform/README.md). Ahí están el bootstrap (incluido el rol `mincome-backend-deploy` que asume este repo por OIDC desde el ambiente `production`), la plataforma (VPC, RDS y RDS Proxy, Cognito, la llave de idempotencia en Secrets Manager, el VPC endpoint de Lambda, la Lambda de IA) y qué salida va en cada clave de [`deploy/production.env`](../deploy/production.env). Ese archivo está versionado (no tiene secretos) para que cualquier colaborador pueda desplegar; una variable del ambiente `production` con el mismo nombre gana sobre él. Este documento no las repite. Las que lee [`deploy.yml`](../.github/workflows/deploy.yml) y el parámetro de [`template.yaml`](../template.yaml) que llenan:
+1. **Infraestructura y variables de GitHub**: sigue [`terraform/README.md`](../terraform/README.md). Ahí están el bootstrap (incluido el rol `mincome-backend-deploy` que asume este repo por OIDC desde el ambiente `production`) y la plataforma (VPC, RDS y RDS Proxy, Cognito, la llave de idempotencia en Secrets Manager, el VPC endpoint de Lambda, la Lambda de IA). De [`deploy/production.env`](../deploy/production.env) solo hay que llenar `AWS_ACCOUNT_ID`: lo demás se deriva de la cuenta o lo publica Terraform en SSM Parameter Store (`/mincome/production/*`) y el workflow lo lee de ahí; una variable del ambiente `production` con el mismo nombre gana. Estas son las que lee [`deploy.yml`](../.github/workflows/deploy.yml) y el parámetro de [`template.yaml`](../template.yaml) que llenan:
 
    | Variable | Parámetro |
    |---|---|

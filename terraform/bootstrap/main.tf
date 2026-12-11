@@ -44,13 +44,14 @@ variable "aws_region" {
 variable "backend_repository" {
   description = "Backend repository as its OIDC sub prefix without repo: (owner/name, or owner@id/name@id with immutable subjects). It also hosts the Terraform workflow."
   type        = string
-  default     = "RaulHMV/mincome-backend"
+  # Este repo manda sus subjects inmutables (gh api repos/<repo>/actions/oidc/customization/sub).
+  default = "RaulHMV@214726996/mincome-backend@1427672160"
 }
 
 variable "ai_wrapper_repository" {
   description = "AI wrapper repository as its OIDC sub prefix without repo: (see backend_repository)."
   type        = string
-  default     = "RaulHMV/mincome-ai-wrapper"
+  default     = "RaulHMV@214726996/mincome-ai-wrapper@1436231607"
 }
 
 variable "backend_extra_repositories" {
@@ -293,6 +294,39 @@ resource "aws_iam_policy" "sam_deploy" {
   policy = data.aws_iam_policy_document.sam_deploy.json
 }
 
+# Los deploys leen de SSM lo que publicó Terraform (scripts/load-ssm-config.sh).
+data "aws_iam_policy_document" "ssm_read" {
+  statement {
+    sid     = "ReadDeployConfig"
+    actions = ["ssm:GetParameter", "ssm:GetParameters"]
+    resources = [
+      "arn:${local.partition}:ssm:${var.aws_region}:${local.account_id}:parameter/mincome/production/*",
+    ]
+  }
+}
+
+resource "aws_iam_policy" "ssm_read" {
+  name   = "mincome-deploy-config-read"
+  policy = data.aws_iam_policy_document.ssm_read.json
+}
+
+# Solo el backend publica estos dos, que salen de su stack de SAM.
+data "aws_iam_policy_document" "ssm_publish_backend" {
+  statement {
+    sid     = "PublishBackendOutputs"
+    actions = ["ssm:PutParameter"]
+    resources = [
+      "arn:${local.partition}:ssm:${var.aws_region}:${local.account_id}:parameter/mincome/production/BACKEND_API_URL",
+      "arn:${local.partition}:ssm:${var.aws_region}:${local.account_id}:parameter/mincome/production/POST_CONFIRMATION_LAMBDA_ARN",
+    ]
+  }
+}
+
+resource "aws_iam_policy" "ssm_publish_backend" {
+  name   = "mincome-backend-publish-outputs"
+  policy = data.aws_iam_policy_document.ssm_publish_backend.json
+}
+
 resource "aws_iam_role" "backend_deploy" {
   name                 = "mincome-backend-deploy"
   assume_role_policy   = data.aws_iam_policy_document.github_trust["backend"].json
@@ -304,6 +338,16 @@ resource "aws_iam_role_policy_attachment" "backend_deploy" {
   policy_arn = aws_iam_policy.sam_deploy.arn
 }
 
+resource "aws_iam_role_policy_attachment" "backend_deploy_ssm_read" {
+  role       = aws_iam_role.backend_deploy.name
+  policy_arn = aws_iam_policy.ssm_read.arn
+}
+
+resource "aws_iam_role_policy_attachment" "backend_deploy_ssm_publish" {
+  role       = aws_iam_role.backend_deploy.name
+  policy_arn = aws_iam_policy.ssm_publish_backend.arn
+}
+
 resource "aws_iam_role" "ai_wrapper_deploy" {
   name                 = "mincome-ai-wrapper-deploy"
   assume_role_policy   = data.aws_iam_policy_document.github_trust["ai_wrapper"].json
@@ -313,6 +357,16 @@ resource "aws_iam_role" "ai_wrapper_deploy" {
 resource "aws_iam_role_policy_attachment" "ai_wrapper_deploy" {
   role       = aws_iam_role.ai_wrapper_deploy.name
   policy_arn = aws_iam_policy.sam_deploy.arn
+}
+
+resource "aws_iam_role_policy_attachment" "ai_wrapper_deploy_ssm_read" {
+  role       = aws_iam_role.ai_wrapper_deploy.name
+  policy_arn = aws_iam_policy.ssm_read.arn
+}
+
+output "aws_account_id" {
+  description = "AWS_ACCOUNT_ID in deploy/production.env of both repos."
+  value       = local.account_id
 }
 
 output "aws_region" {
