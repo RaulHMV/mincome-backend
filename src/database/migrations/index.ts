@@ -11,6 +11,7 @@ import { AddIntegrityRules1795089609000 } from './1795089609000-AddIntegrityRule
 import { AddHerramientasUsadasToMensajesChat1795089610000 } from './1795089610000-AddHerramientasUsadasToMensajesChat';
 import { CreateLlavesIdempotencia1795089611000 } from './1795089611000-CreateLlavesIdempotencia';
 import { SeedCatalogs1795089612000 } from './1795089612000-SeedCatalogs';
+import { RaisePremiumTokenLimit1795089613000 } from './1795089613000-RaisePremiumTokenLimit';
 
 /**
  * Todas las migraciones, en orden. Una lista explícita funciona igual con tsx,
@@ -31,4 +32,5 @@ export const MIGRATIONS = [
   AddHerramientasUsadasToMensajesChat1795089610000,
   CreateLlavesIdempotencia1795089611000,
   SeedCatalogs1795089612000,
+  RaisePremiumTokenLimit1795089613000,
 ];
