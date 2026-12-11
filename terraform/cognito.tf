@@ -29,6 +29,25 @@ resource "aws_cognito_user_pool" "main" {
     }
   }
 
+  # MFA con app autenticadora (TOTP), opcional: cada usuario la activa desde su
+  # perfil (AssociateSoftwareToken, VerifySoftwareToken, SetUserMFAPreference) y
+  # desde entonces Cognito pide el código al entrar. Sin SMS: no cuesta.
+  mfa_configuration = "OPTIONAL"
+
+  software_token_mfa_configuration {
+    enabled = true
+  }
+
+  # Dispositivos recordados: el front pregunta "¿recordar este dispositivo?" y,
+  # si el usuario acepta, ese dispositivo ya no pide el código de MFA. El usuario
+  # puede listarlos y olvidarlos (ListDevices, ForgetDevice). GlobalSignOut
+  # revoca los refresh tokens de todos; los tokens ya emitidos siguen valiendo
+  # hasta que vencen (60 min), porque API Gateway no consulta a Cognito.
+  device_configuration {
+    challenge_required_on_new_device      = true
+    device_only_remembered_on_user_prompt = true
+  }
+
   schema {
     name                = "email"
     attribute_data_type = "String"
