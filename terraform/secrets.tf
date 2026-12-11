@@ -1,5 +1,5 @@
-# Secretos que los templates de SAM leen con {{resolve:secretsmanager:...}}
-# al desplegar (con el rol de deploy, no con el de la Lambda).
+# Secretos de la app. Terraform los lee al aplicar para ponerlos en la
+# configuración de las Lambdas (terraform/backend.tf y ai-wrapper.tf).
 
 # Llaves AES-256-GCM de las respuestas guardadas por Idempotency-Key
 # (IDEMPOTENCY_ENCRYPTION_KEYS). El valor es la lista separada por comas, la

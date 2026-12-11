@@ -65,7 +65,7 @@ variable "database_skip_final_snapshot" {
 }
 
 variable "log_retention_days" {
-  description = "Days to keep the RDS logs in CloudWatch."
+  description = "Days to keep the RDS, Lambda and API logs in CloudWatch."
   type        = number
   default     = 30
 }
@@ -83,7 +83,52 @@ variable "cognito_deletion_protection" {
 }
 
 variable "post_confirmation_lambda_arn" {
-  description = "Backend `live` alias ARN (SAM output BackendFunctionAliasArn) used as the Cognito Post confirmation trigger. Empty until the backend is deployed once."
+  description = "Backend `live` alias ARN used as the Cognito Post confirmation trigger. Empty until the backend Lambda exists: the Infra workflow fills it in by itself right after the first apply."
+  type        = string
+  default     = ""
+}
+
+variable "web_app_origin" {
+  description = "Extra https origin for CORS, e.g. https://app.example.com if the front gets its own domain. The CloudFront URL (frontend.tf), http://localhost:5173 (Vite) and https://localhost (Capacitor Android) are always allowed."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.web_app_origin == "" || (can(regex("^https://[^/]+$", var.web_app_origin)) && var.web_app_origin != "https://localhost")
+    error_message = "Use https://host without a path, and not https://localhost (it is always allowed)."
+  }
+}
+
+variable "alarm_email" {
+  description = "Address that receives the alarms. Empty creates the alarms without notifications."
+  type        = string
+  default     = ""
+}
+
+variable "backend_reserved_concurrency" {
+  description = "Cap on concurrent backend instances to protect the database. -1 reserves nothing (new accounts only have 10 in total)."
+  type        = number
+  default     = -1
+}
+
+variable "api_throttling_rate_limit" {
+  description = "Steady requests per second across the API."
+  type        = number
+  default     = 50
+}
+
+variable "api_throttling_burst_limit" {
+  type    = number
+  default = 100
+}
+
+variable "openai_model" {
+  type    = string
+  default = "gpt-4o-mini"
+}
+
+variable "openai_base_url" {
+  description = "Any OpenAI-compatible provider (e.g. Gemini). Empty uses OpenAI."
   type        = string
   default     = ""
 }

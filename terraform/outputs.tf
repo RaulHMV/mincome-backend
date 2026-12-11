@@ -26,7 +26,7 @@ output "database_proxy_resource_id" {
 }
 
 output "database_name" {
-  description = "Logical database (SAM parameter DatabaseName)."
+  description = "Logical database (DB_NAME of the backend Lambda)."
   value       = aws_db_instance.database.db_name
 }
 
@@ -71,7 +71,7 @@ output "ai_wrapper_role_arn" {
 }
 
 output "ai_function_arn" {
-  description = "AI_FUNCTION_ARN (backend): alias `live` of the AI Lambda that SAM creates."
+  description = "AI_FUNCTION_ARN (backend): alias `live` of the AI Lambda (created in ai-wrapper.tf)."
   value       = "${local.ai_wrapper_function_arn}:live"
 }
 
@@ -83,4 +83,26 @@ output "database_access_endpoint_id" {
 output "database_bastion_instance_id" {
   description = "SSH bastion behind the EICE used by scripts/db-tunnel.ps1."
   value       = one(aws_instance.database_bastion[*].id)
+}
+
+output "api_url" {
+  description = "Base URL of the API (VITE_API_URL in the front, without /api/v1)."
+  value       = aws_apigatewayv2_api.backend.api_endpoint
+}
+
+output "backend_function_name" {
+  value = aws_lambda_function.backend.function_name
+}
+
+output "alarm_topic_arn" {
+  value = aws_sns_topic.alarms.arn
+}
+
+output "web_url" {
+  description = "URL of the web app (CloudFront)."
+  value       = "https://${aws_cloudfront_distribution.web.domain_name}"
+}
+
+output "web_bucket" {
+  value = aws_s3_bucket.web.bucket
 }

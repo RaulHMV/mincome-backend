@@ -9,7 +9,7 @@ import {
   PremiumRequiredError,
   QuotaExceededError,
 } from '../common/errors/api-error';
-import { titleFrom } from '../conversations/conversation.mapper';
+import { titleFrom, toMessageDto } from '../conversations/conversation.mapper';
 import { AiQuotasRepository } from '../plans/ai-quotas.repository';
 import { PlansRepository } from '../plans/plans.repository';
 import { currentQuotaPeriod } from '../users/users.service';
@@ -95,7 +95,7 @@ export class ChatService {
 
     const reply = await this.aiClient.chat(
       {
-        message: dto.message,
+        message: dto.content,
         history,
         timeZone: user.timeZone,
         today: todayIn(user.timeZone),
@@ -110,26 +110,30 @@ export class ChatService {
         (await this.chatRepository.createConversation(
           manager,
           user.id,
-          titleFrom(dto.message),
+          titleFrom(dto.content),
         ));
-      await this.chatRepository.insertMessages(manager, conversationId, [
-        {
-          role: MESSAGE_ROLE_DB[MessageRole.USER],
-          content: dto.message,
-          strategy: null,
-          toolsUsed: [],
-          inputTokens: 0,
-          outputTokens: 0,
-        },
-        {
-          role: MESSAGE_ROLE_DB[MessageRole.ASSISTANT],
-          content: reply.answer,
-          strategy: reply.strategy.slice(0, STRATEGY_LENGTH),
-          toolsUsed: reply.toolsUsed,
-          inputTokens,
-          outputTokens,
-        },
-      ]);
+      const [, assistantMessage] = await this.chatRepository.insertMessages(
+        manager,
+        conversationId,
+        [
+          {
+            role: MESSAGE_ROLE_DB[MessageRole.USER],
+            content: dto.content,
+            strategy: null,
+            toolsUsed: [],
+            inputTokens: 0,
+            outputTokens: 0,
+          },
+          {
+            role: MESSAGE_ROLE_DB[MessageRole.ASSISTANT],
+            content: reply.answer,
+            strategy: reply.strategy.slice(0, STRATEGY_LENGTH),
+            toolsUsed: reply.toolsUsed,
+            inputTokens,
+            outputTokens,
+          },
+        ],
+      );
       await this.chatRepository.touchConversation(manager, conversationId);
       const aiUsage = await this.aiQuotasRepository.addTokens(
         manager,
@@ -139,9 +143,8 @@ export class ChatService {
       );
       return {
         conversationId,
-        answer: reply.answer,
-        strategy: reply.strategy,
-        toolsUsed: reply.toolsUsed,
+        message: toMessageDto(assistantMessage, user.timeZone),
+        blocks: reply.blocks,
         aiUsage,
       };
     });

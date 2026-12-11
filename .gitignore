@@ -15,3 +15,6 @@ samconfig.local.toml
 *.tfvars
 !*.tfvars.example
 crash.log
+
+# Código de relleno de las Lambdas (terraform/backend.tf).
+terraform/.placeholder-lambda.zip

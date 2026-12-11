@@ -1401,12 +1401,12 @@
       "_type": "request",
       "parentId": "fld_backend_chat",
       "name": "Preguntar al asistente",
-      "description": "Para seguir una conversación agrega \"conversationId\". Necesita la llave de OpenAI en el wrapper.",
+      "description": "Con \"conversationId\" en null abre una conversación nueva; para seguir una, pon su id. Necesita la llave de OpenAI en el wrapper.",
       "method": "POST",
       "url": "{{ _.base_url }}/chat",
       "body": {
         "mimeType": "application/json",
-        "text": "{\n  \"message\": \"¿Cuánto gasté este mes?\"\n}"
+        "text": "{\n  \"content\": \"¿Cuánto gasté este mes?\",\n  \"conversationId\": null\n}"
       },
       "parameters": [],
       "headers": [

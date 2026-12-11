@@ -7,8 +7,8 @@
 # - Tres roles que GitHub asume con OIDC, solo desde el ambiente `production`
 #   del repositorio indicado:
 #     mincome-terraform          -> infra.yml del backend (terraform apply)
-#     mincome-backend-deploy     -> deploy.yml del backend (sam deploy)
-#     mincome-ai-wrapper-deploy  -> deploy.yml de mincome-ai-wrapper (sam deploy)
+#     mincome-backend-deploy     -> deploy.yml del backend (sube el código de la Lambda)
+#     mincome-ai-wrapper-deploy  -> deploy.yml de mincome-ai-wrapper (sube el código de la Lambda)
 #
 # El estado de este directorio es local (terraform.tfstate, ignorado por Git):
 # no contiene secretos y se puede reconstruir importando los recursos.
@@ -44,13 +44,26 @@ variable "aws_region" {
 variable "backend_repository" {
   description = "Backend repository as its OIDC sub prefix without repo: (owner/name, or owner@id/name@id with immutable subjects). It also hosts the Terraform workflow."
   type        = string
-  default     = "RaulHMV/mincome-backend"
+  # Este repo manda sus subjects inmutables (gh api repos/<repo>/actions/oidc/customization/sub).
+  default = "RaulHMV@214726996/mincome-backend@1427672160"
 }
 
 variable "ai_wrapper_repository" {
   description = "AI wrapper repository as its OIDC sub prefix without repo: (see backend_repository)."
   type        = string
-  default     = "RaulHMV/mincome-ai-wrapper"
+  default     = "RaulHMV@214726996/mincome-ai-wrapper@1436231607"
+}
+
+variable "frontend_repository" {
+  description = "Web app repository as its OIDC sub prefix without repo: (see backend_repository)."
+  type        = string
+  default     = "RaulHMV@214726996/mincome-frontend@1427672243"
+}
+
+variable "frontend_extra_repositories" {
+  description = "More web app repositories (same format) allowed to assume its deploy role, e.g. a fork."
+  type        = list(string)
+  default     = []
 }
 
 variable "backend_extra_repositories" {
@@ -87,8 +100,6 @@ locals {
   oidc_arn = var.create_github_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : (
     "arn:${local.partition}:iam::${local.account_id}:oidc-provider/${local.oidc_host}"
   )
-  # Mismo patrón que los stacks: los roles que crean SAM y Terraform empiezan con mincome-.
-  mincome_roles = "arn:${local.partition}:iam::${local.account_id}:role/mincome-*"
 }
 
 # --- Estado de Terraform ------------------------------------------------------
@@ -161,6 +172,7 @@ data "aws_iam_policy_document" "github_trust" {
     terraform  = concat([var.backend_repository], var.backend_extra_repositories)
     backend    = concat([var.backend_repository], var.backend_extra_repositories)
     ai_wrapper = concat([var.ai_wrapper_repository], var.ai_wrapper_extra_repositories)
+    frontend   = concat([var.frontend_repository], var.frontend_extra_repositories)
   }
 
   statement {
@@ -195,102 +207,58 @@ resource "aws_iam_role_policy_attachment" "terraform_admin" {
   policy_arn = "arn:${local.partition}:iam::aws:policy/AdministratorAccess"
 }
 
-# Lo que necesita `sam deploy` para los stacks mincome-backend y mincome-ai-wrapper.
-data "aws_iam_policy_document" "sam_deploy" {
-  statement {
-    sid = "CloudFormation"
-    actions = [
-      "cloudformation:*",
-    ]
-    resources = [
-      "arn:${local.partition}:cloudformation:${var.aws_region}:${local.account_id}:stack/mincome-*/*",
-      "arn:${local.partition}:cloudformation:${var.aws_region}:${local.account_id}:stack/aws-sam-cli-managed-default/*",
-      "arn:${local.partition}:cloudformation:${var.aws_region}:aws:transform/Serverless-2016-10-31",
-    ]
-  }
-
-  statement {
-    sid = "CloudFormationRead"
-    actions = [
-      "cloudformation:ValidateTemplate",
-      "cloudformation:GetTemplateSummary",
-      "cloudformation:ListStacks",
-      "cloudformation:DescribeStacks",
-    ]
-    resources = ["*"]
-  }
-
-  statement {
-    sid     = "SamArtifactsBucket"
-    actions = ["s3:*"]
-    resources = [
-      "arn:${local.partition}:s3:::aws-sam-cli-managed-default-*",
-      "arn:${local.partition}:s3:::aws-sam-cli-managed-default-*/*",
-    ]
-  }
-
-  # Recursos de los templates. CloudFormation los crea con las credenciales de
-  # este rol.
-  statement {
-    sid = "StackResources"
-    actions = [
-      "lambda:*",
-      "apigateway:*",
-      "logs:*",
-      "cloudwatch:*",
-      "sns:*",
-      "sqs:*",
-      "scheduler:*",
-      "events:*",
-      "codedeploy:*",
-      "xray:*",
-      "ec2:DescribeSecurityGroups",
-      "ec2:DescribeSubnets",
-      "ec2:DescribeVpcs",
-      "ec2:DescribeNetworkInterfaces",
-    ]
-    resources = ["*"]
-  }
-
-  statement {
-    sid = "StackRoles"
-    actions = [
-      "iam:CreateRole",
-      "iam:DeleteRole",
-      "iam:GetRole",
-      "iam:TagRole",
-      "iam:UntagRole",
-      "iam:UpdateRole",
-      "iam:UpdateAssumeRolePolicy",
-      "iam:PutRolePolicy",
-      "iam:GetRolePolicy",
-      "iam:DeleteRolePolicy",
-      "iam:AttachRolePolicy",
-      "iam:DetachRolePolicy",
-      "iam:ListRolePolicies",
-      "iam:ListAttachedRolePolicies",
-      "iam:PassRole",
-    ]
-    resources = [local.mincome_roles]
-  }
-
-  statement {
-    sid       = "ServiceLinkedRoles"
-    actions   = ["iam:CreateServiceLinkedRole"]
-    resources = ["*"]
-  }
-
-  # Referencias dinámicas {{resolve:secretsmanager:...}} de los templates.
-  statement {
-    sid       = "ResolveSecrets"
-    actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-    resources = ["arn:${local.partition}:secretsmanager:${var.aws_region}:${local.account_id}:secret:mincome/*"]
+# Los deploys ya no usan CloudFormation: suben el código a una Lambda que
+# Terraform creó, publican una versión, la prueban y mueven el alias `live`.
+# Cada rol solo toca su función.
+locals {
+  deploy_functions = {
+    backend    = "mincome-backend"
+    ai_wrapper = "mincome-ai-wrapper"
   }
 }
 
-resource "aws_iam_policy" "sam_deploy" {
-  name   = "mincome-sam-deploy"
-  policy = data.aws_iam_policy_document.sam_deploy.json
+data "aws_iam_policy_document" "lambda_deploy" {
+  for_each = local.deploy_functions
+
+  statement {
+    sid = "DeployFunctionCode"
+    actions = [
+      "lambda:GetAlias",
+      "lambda:GetFunction",
+      "lambda:GetFunctionConfiguration",
+      "lambda:InvokeFunction",
+      "lambda:PublishVersion",
+      "lambda:UpdateAlias",
+      "lambda:UpdateFunctionCode",
+    ]
+    resources = [
+      "arn:${local.partition}:lambda:${var.aws_region}:${local.account_id}:function:${each.value}",
+      "arn:${local.partition}:lambda:${var.aws_region}:${local.account_id}:function:${each.value}:*",
+    ]
+  }
+}
+
+resource "aws_iam_policy" "lambda_deploy" {
+  for_each = local.deploy_functions
+
+  name   = "mincome-${replace(each.key, "_", "-")}-lambda-deploy"
+  policy = data.aws_iam_policy_document.lambda_deploy[each.key].json
+}
+
+# Los deploys leen de SSM lo que publicó Terraform (scripts/load-ssm-config.sh).
+data "aws_iam_policy_document" "ssm_read" {
+  statement {
+    sid     = "ReadDeployConfig"
+    actions = ["ssm:GetParameter", "ssm:GetParameters"]
+    resources = [
+      "arn:${local.partition}:ssm:${var.aws_region}:${local.account_id}:parameter/mincome/production/*",
+    ]
+  }
+}
+
+resource "aws_iam_policy" "ssm_read" {
+  name   = "mincome-deploy-config-read"
+  policy = data.aws_iam_policy_document.ssm_read.json
 }
 
 resource "aws_iam_role" "backend_deploy" {
@@ -301,7 +269,12 @@ resource "aws_iam_role" "backend_deploy" {
 
 resource "aws_iam_role_policy_attachment" "backend_deploy" {
   role       = aws_iam_role.backend_deploy.name
-  policy_arn = aws_iam_policy.sam_deploy.arn
+  policy_arn = aws_iam_policy.lambda_deploy["backend"].arn
+}
+
+resource "aws_iam_role_policy_attachment" "backend_deploy_ssm_read" {
+  role       = aws_iam_role.backend_deploy.name
+  policy_arn = aws_iam_policy.ssm_read.arn
 }
 
 resource "aws_iam_role" "ai_wrapper_deploy" {
@@ -312,7 +285,72 @@ resource "aws_iam_role" "ai_wrapper_deploy" {
 
 resource "aws_iam_role_policy_attachment" "ai_wrapper_deploy" {
   role       = aws_iam_role.ai_wrapper_deploy.name
-  policy_arn = aws_iam_policy.sam_deploy.arn
+  policy_arn = aws_iam_policy.lambda_deploy["ai_wrapper"].arn
+}
+
+resource "aws_iam_role_policy_attachment" "ai_wrapper_deploy_ssm_read" {
+  role       = aws_iam_role.ai_wrapper_deploy.name
+  policy_arn = aws_iam_policy.ssm_read.arn
+}
+
+# El front se despliega sin CloudFormation ni Lambda: sube archivos a su bucket
+# (creado por Terraform, frontend.tf), invalida la caché de CloudFront y firma
+# el APK de Android con la llave que Terraform guardó en Secrets Manager.
+data "aws_iam_policy_document" "frontend_deploy" {
+  statement {
+    sid     = "ListBucket"
+    actions = ["s3:ListBucket", "s3:GetBucketLocation"]
+    resources = [
+      "arn:${local.partition}:s3:::mincome-frontend-${local.account_id}",
+    ]
+  }
+
+  statement {
+    sid     = "SyncObjects"
+    actions = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = [
+      "arn:${local.partition}:s3:::mincome-frontend-${local.account_id}/*",
+    ]
+  }
+
+  statement {
+    sid       = "InvalidateCache"
+    actions   = ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"]
+    resources = ["arn:${local.partition}:cloudfront::${local.account_id}:distribution/*"]
+  }
+
+  # La llave que firma el APK (terraform/frontend.tf).
+  statement {
+    sid       = "ReadAndroidSigningKey"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = ["arn:${local.partition}:secretsmanager:${var.aws_region}:${local.account_id}:secret:mincome/frontend/android-signing-*"]
+  }
+}
+
+resource "aws_iam_policy" "frontend_deploy" {
+  name   = "mincome-frontend-deploy"
+  policy = data.aws_iam_policy_document.frontend_deploy.json
+}
+
+resource "aws_iam_role" "frontend_deploy" {
+  name                 = "mincome-frontend-deploy"
+  assume_role_policy   = data.aws_iam_policy_document.github_trust["frontend"].json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy_attachment" "frontend_deploy" {
+  role       = aws_iam_role.frontend_deploy.name
+  policy_arn = aws_iam_policy.frontend_deploy.arn
+}
+
+resource "aws_iam_role_policy_attachment" "frontend_deploy_ssm_read" {
+  role       = aws_iam_role.frontend_deploy.name
+  policy_arn = aws_iam_policy.ssm_read.arn
+}
+
+output "aws_account_id" {
+  description = "AWS_ACCOUNT_ID in deploy/production.env of both repos."
+  value       = local.account_id
 }
 
 output "aws_region" {
@@ -337,4 +375,9 @@ output "backend_deploy_role_arn" {
 output "ai_wrapper_deploy_role_arn" {
   description = "GitHub variable AWS_DEPLOY_ROLE_ARN (mincome-ai-wrapper repo)."
   value       = aws_iam_role.ai_wrapper_deploy.arn
+}
+
+output "frontend_deploy_role_arn" {
+  description = "GitHub variable AWS_DEPLOY_ROLE_ARN (mincome-frontend repo)."
+  value       = aws_iam_role.frontend_deploy.arn
 }

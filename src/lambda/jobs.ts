@@ -5,7 +5,7 @@ import { runDailyJob, type DailyJobSummary } from '../jobs/daily.job';
 /**
  * Invocaciones directas de la Lambda, que no pasan por API Gateway:
  * - `{"job": "daily"}`: EventBridge Scheduler, una vez al día (§3.7).
- * - `{"job": "migrate"}`: el despliegue, después de `sam deploy`. La base está
+ * - `{"job": "migrate"}`: el despliegue, con la versión nueva antes de moverle el alias. La base está
  *   en subredes privadas, así que GitHub Actions no llega a ella directo.
  *
  * Invocarla así pide permiso IAM `lambda:InvokeFunction`.

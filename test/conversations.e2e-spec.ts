@@ -219,7 +219,7 @@ describe('Piggy: conversaciones y turnos internos (e2e)', () => {
     expect(queries).toBe(100);
 
     // Sin tokens también se acaba, aunque queden consultas.
-    await setUsage(beto, 0, 200_000);
+    await setUsage(beto, 0, 600_000);
     await internal()
       .start({ userSub: beto.sub, content: 'Sin tokens' })
       .expect(429);

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import type { DbMessageRole } from '../common/enums';
+import type { MessageRow } from '../conversations/conversation.mapper';
 
 export interface HistoryRow {
   role: DbMessageRole;
@@ -63,17 +64,23 @@ export class ChatRepository {
     return rows[0].id;
   }
 
-  /** En el orden dado: el id (identidad) decide el orden de la conversación. */
+  /**
+   * En el orden dado: el id (identidad) decide el orden de la conversación.
+   * Regresa las filas en ese mismo orden.
+   */
   async insertMessages(
     manager: EntityManager,
     conversationId: string,
     messages: NewMessage[],
-  ): Promise<void> {
+  ): Promise<MessageRow[]> {
+    const inserted: MessageRow[] = [];
     for (const message of messages) {
-      await manager.query(
+      const rows: MessageRow[] = await manager.query(
         `INSERT INTO mensajes_chat (conversacion_id, rol, contenido, estrategia_usada,
                                     herramientas_usadas, tokens_entrada, tokens_salida)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id::text AS id, conversacion_id AS "conversationId", rol AS role,
+                   contenido AS content, creado_en AS "createdAt"`,
         [
           conversationId,
           message.role,
@@ -84,7 +91,9 @@ export class ChatRepository {
           message.outputTokens,
         ],
       );
+      inserted.push(rows[0]);
     }
+    return inserted;
   }
 
   async touchConversation(

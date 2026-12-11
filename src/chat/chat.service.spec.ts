@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { DataSource, EntityManager } from 'typeorm';
+import { aiChatResponseSchema } from '../ai/ai-chat.schema';
 import type { AiClient } from '../ai/ai.client';
 import type { AuthUser } from '../auth/auth-user';
 import { PlanName } from '../common/enums';
@@ -13,6 +14,7 @@ import type { AiQuotasRepository } from '../plans/ai-quotas.repository';
 import type { PlansRepository } from '../plans/plans.repository';
 import type { ChatRepository } from './chat.repository';
 import { ChatService, HISTORY_LIMIT } from './chat.service';
+import { chatRequestSchema, MAX_CHAT_MESSAGE_LENGTH } from './dto/chat.dto';
 
 const USER: AuthUser = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -28,7 +30,22 @@ const REPLY = {
   answer: 'Tienes $1,000.00 de saldo libre.',
   strategy: 'get_balance',
   toolsUsed: ['get_balance'],
+  blocks: [{ type: 'table', data: { rows: [['Nómina', 1000]] } }],
   usage: { inputTokens: 120, outputTokens: 30 },
+};
+const USER_ROW = {
+  id: '104',
+  conversationId: CONVERSATION_ID,
+  role: 'usuario',
+  content: 'Hola',
+  createdAt: new Date('2026-11-26T18:00:00Z'),
+};
+const ASSISTANT_ROW = {
+  id: '105',
+  conversationId: CONVERSATION_ID,
+  role: 'asistente',
+  content: REPLY.answer,
+  createdAt: new Date('2026-11-26T18:00:03Z'),
 };
 
 function setup() {
@@ -49,7 +66,7 @@ function setup() {
       { role: 'asistente', content: '¡Hola! ¿En qué te ayudo?' },
     ]),
     createConversation: jest.fn().mockResolvedValue(CONVERSATION_ID),
-    insertMessages: jest.fn().mockResolvedValue(undefined),
+    insertMessages: jest.fn().mockResolvedValue([USER_ROW, ASSISTANT_ROW]),
     touchConversation: jest.fn().mockResolvedValue(undefined),
   };
   const plansRepository = {
@@ -104,7 +121,7 @@ describe('ChatService.chat', () => {
     await expect(
       service.chat(
         { ...USER, plan: PlanName.NORMAL },
-        { message: 'Hola' },
+        { content: 'Hola' },
         AUTH,
       ),
     ).rejects.toBeInstanceOf(PremiumRequiredError);
@@ -115,7 +132,7 @@ describe('ChatService.chat', () => {
     const { service, aiQuotasRepository, aiClient } = setup();
     aiQuotasRepository.reserveQuery.mockResolvedValue(null);
     await expect(
-      service.chat(USER, { message: 'Hola' }, AUTH),
+      service.chat(USER, { content: 'Hola' }, AUTH),
     ).rejects.toBeInstanceOf(QuotaExceededError);
     expect(aiQuotasRepository.reserveQuery).toHaveBeenCalledWith(
       expect.anything(),
@@ -133,7 +150,7 @@ describe('ChatService.chat', () => {
     await expect(
       service.chat(
         USER,
-        { message: 'Hola', conversationId: CONVERSATION_ID },
+        { content: 'Hola', conversationId: CONVERSATION_ID },
         AUTH,
       ),
     ).rejects.toBeInstanceOf(NotFoundError);
@@ -149,7 +166,7 @@ describe('ChatService.chat', () => {
     const { service, aiClient, aiQuotasRepository, dataSource } = setup();
     aiClient.chat.mockRejectedValue(new AiUnavailableError());
     await expect(
-      service.chat(USER, { message: 'Hola' }, AUTH),
+      service.chat(USER, { content: 'Hola' }, AUTH),
     ).rejects.toBeInstanceOf(AiUnavailableError);
     expect(aiQuotasRepository.refundQuery).toHaveBeenCalledTimes(1);
     expect(dataSource.transaction).not.toHaveBeenCalled();
@@ -158,7 +175,7 @@ describe('ChatService.chat', () => {
   it('devuelve la consulta si falla al guardar', async () => {
     const { service, chatRepository, aiQuotasRepository } = setup();
     chatRepository.insertMessages.mockRejectedValue(new Error('db down'));
-    await expect(service.chat(USER, { message: 'Hola' }, AUTH)).rejects.toThrow(
+    await expect(service.chat(USER, { content: 'Hola' }, AUTH)).rejects.toThrow(
       'db down',
     );
     expect(aiQuotasRepository.refundQuery).toHaveBeenCalledTimes(1);
@@ -172,19 +189,24 @@ describe('ChatService.chat', () => {
       aiClient,
       transactionManager,
     } = setup();
-    const message = 'x'.repeat(150);
+    const content = 'x'.repeat(150);
 
-    await expect(service.chat(USER, { message }, AUTH)).resolves.toEqual({
+    // strategy y toolsUsed se guardan, pero ya no salen en la respuesta.
+    await expect(service.chat(USER, { content }, AUTH)).resolves.toEqual({
       conversationId: CONVERSATION_ID,
-      answer: REPLY.answer,
-      strategy: 'get_balance',
-      toolsUsed: ['get_balance'],
+      message: {
+        id: '105',
+        role: 'assistant',
+        content: REPLY.answer,
+        createdAt: '2026-11-26T12:00:03-06:00',
+      },
+      blocks: REPLY.blocks,
       aiUsage: { period: '2026-11-01', queriesUsed: 3, tokensUsed: 1150 },
     });
 
     expect(aiClient.chat).toHaveBeenCalledWith(
       {
-        message,
+        message: content,
         history: [],
         timeZone: USER.timeZone,
         today: '2026-11-26',
@@ -202,7 +224,7 @@ describe('ChatService.chat', () => {
       [
         {
           role: 'usuario',
-          content: message,
+          content,
           strategy: null,
           toolsUsed: [],
           inputTokens: 0,
@@ -235,7 +257,7 @@ describe('ChatService.chat', () => {
     const { service, chatRepository, aiClient } = setup();
     const result = await service.chat(
       USER,
-      { message: '¿Y mañana?', conversationId: CONVERSATION_ID },
+      { content: '¿Y mañana?', conversationId: CONVERSATION_ID },
       AUTH,
     );
     expect(result.conversationId).toBe(CONVERSATION_ID);
@@ -253,5 +275,70 @@ describe('ChatService.chat', () => {
       AUTH,
     );
     expect(chatRepository.createConversation).not.toHaveBeenCalled();
+  });
+
+  it('con conversationId null abre una conversación nueva', async () => {
+    const { service, chatRepository, aiClient } = setup();
+    const result = await service.chat(
+      USER,
+      { content: 'Hola', conversationId: null },
+      AUTH,
+    );
+    expect(result.conversationId).toBe(CONVERSATION_ID);
+    expect(chatRepository.createConversation).toHaveBeenCalledTimes(1);
+    expect(chatRepository.isOwnedConversation).not.toHaveBeenCalled();
+    expect(chatRepository.recentHistory).not.toHaveBeenCalled();
+    expect(aiClient.chat).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Hola', history: [] }),
+      AUTH,
+    );
+  });
+
+  it('los blocks de la IA llegan tal cual a la respuesta', async () => {
+    const { service, aiClient } = setup();
+    const blocks = [
+      { type: 'chart', data: { series: [1, 2], nested: { any: true } } },
+      { type: 'table', data: null },
+    ];
+    aiClient.chat.mockResolvedValue({ ...REPLY, blocks });
+    const result = await service.chat(USER, { content: 'Hola' }, AUTH);
+    expect(result.blocks).toEqual(blocks);
+  });
+
+  it('si la IA no manda blocks, la respuesta trae []', async () => {
+    const { service, aiClient } = setup();
+    const { blocks: _omitted, ...withoutBlocks } = REPLY;
+    // Lo que entrega AiClient: la respuesta ya pasada por el schema.
+    aiClient.chat.mockResolvedValue(aiChatResponseSchema.parse(withoutBlocks));
+    const result = await service.chat(USER, { content: 'Hola' }, AUTH);
+    expect(result.blocks).toEqual([]);
+  });
+});
+
+describe('chatRequestSchema', () => {
+  it('acepta conversationId con un UUID, null o ausente', () => {
+    for (const conversationId of [CONVERSATION_ID, null, undefined]) {
+      expect(
+        chatRequestSchema.parse({ content: ' Hola ', conversationId }),
+      ).toEqual({ content: 'Hola', conversationId });
+    }
+    expect(
+      chatRequestSchema.safeParse({ content: 'Hola', conversationId: 'abc' })
+        .success,
+    ).toBe(false);
+  });
+
+  it('pide content, de 1 a 2000 caracteres', () => {
+    const accepts = (body: unknown) =>
+      chatRequestSchema.safeParse(body).success;
+    expect(accepts({ content: 'x'.repeat(MAX_CHAT_MESSAGE_LENGTH) })).toBe(
+      true,
+    );
+    expect(accepts({ content: 'x'.repeat(MAX_CHAT_MESSAGE_LENGTH + 1) })).toBe(
+      false,
+    );
+    expect(accepts({ content: '   ' })).toBe(false);
+    // El formato anterior.
+    expect(accepts({ message: 'Hola' })).toBe(false);
   });
 });

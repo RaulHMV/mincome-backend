@@ -29,6 +29,25 @@ resource "aws_cognito_user_pool" "main" {
     }
   }
 
+  # MFA con app autenticadora (TOTP), opcional: cada usuario la activa desde su
+  # perfil (AssociateSoftwareToken, VerifySoftwareToken, SetUserMFAPreference) y
+  # desde entonces Cognito pide el código al entrar. Sin SMS: no cuesta.
+  mfa_configuration = "OPTIONAL"
+
+  software_token_mfa_configuration {
+    enabled = true
+  }
+
+  # Dispositivos recordados: el front pregunta "¿recordar este dispositivo?" y,
+  # si el usuario acepta, ese dispositivo ya no pide el código de MFA. El usuario
+  # puede listarlos y olvidarlos (ListDevices, ForgetDevice). GlobalSignOut
+  # revoca los refresh tokens de todos; los tokens ya emitidos siguen valiendo
+  # hasta que vencen (60 min), porque API Gateway no consulta a Cognito.
+  device_configuration {
+    challenge_required_on_new_device      = true
+    device_only_remembered_on_user_prompt = true
+  }
+
   schema {
     name                = "email"
     attribute_data_type = "String"
@@ -73,8 +92,9 @@ resource "aws_cognito_user_pool" "main" {
     email_message        = "Tu código de verificación es {####}"
   }
 
-  # Post confirmation crea la fila en usuarios. El ARN sale del stack de SAM
-  # (BackendFunctionAliasArn), así que va vacío hasta el primer deploy.
+  # Post confirmation crea la fila en usuarios. Apunta al alias de la Lambda del
+  # backend, que depende de este user pool (su id va en su configuración): por
+  # eso el ARN entra en una segunda pasada, que el workflow Infra hace solo.
   dynamic "lambda_config" {
     for_each = var.post_confirmation_lambda_arn == "" ? [] : [1]
     content {
