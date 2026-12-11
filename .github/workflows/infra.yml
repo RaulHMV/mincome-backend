@@ -55,11 +55,15 @@ jobs:
     env:
       TF_IN_AUTOMATION: "true"
       AWS_REGION: ${{ vars.AWS_REGION }}
-      # Salida BackendFunctionAliasArn del backend; vacía solo antes del primer
-      # deploy. Vacía quita el trigger post-confirmation de Cognito.
+      # Normalmente vacía: el alias de la Lambda del backend se busca solo (más
+      # abajo). Una variable la fija a mano.
       POST_CONFIRMATION_LAMBDA_ARN: ${{ vars.POST_CONFIRMATION_LAMBDA_ARN }}
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       AWS_TERRAFORM_ROLE_ARN: ${{ vars.AWS_TERRAFORM_ROLE_ARN }}
+      # Opcionales, como variables del ambiente `production`: el origen https del
+      # front (CORS) y quién recibe las alarmas. Vacíos usan los valores por omisión.
+      TF_VAR_web_app_origin: ${{ vars.WEB_APP_ORIGIN }}
+      TF_VAR_alarm_email: ${{ vars.ALARM_EMAIL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,23 +91,30 @@ jobs:
           role-to-assume: ${{ env.AWS_TERRAFORM_ROLE_ARN }}
           role-session-name: mincome-terraform-${{ github.run_id }}
           aws-region: ${{ env.AWS_REGION }}
-      # El despliegue del backend publica el alias de su Lambda en SSM. Antes del
-      # primer deploy no existe y Cognito queda sin trigger; se corrige corriendo
-      # este workflow otra vez después.
+      # Si la Lambda del backend ya existe, su alias `live` es el trigger
+      # post-confirmation de Cognito. En la primera corrida todavía no existe: se
+      # conecta en una segunda pasada, justo después del primer apply.
       - name: Trigger post-confirmation de Cognito
         run: |
           arn=$POST_CONFIRMATION_LAMBDA_ARN
           if [ -z "$arn" ]; then
-            arn=$(aws ssm get-parameter --name /mincome/production/POST_CONFIRMATION_LAMBDA_ARN \
-              --query Parameter.Value --output text 2>/dev/null || true)
-          fi
-          if [ -z "$arn" ]; then
-            echo "::warning::Todavía no hay backend desplegado: Cognito queda sin trigger post-confirmation. Vuelve a correr Infra después del primer Deploy."
+            arn=$(aws lambda get-alias --function-name mincome-backend --name live \
+              --query AliasArn --output text 2>/dev/null || true)
           fi
           echo "TF_VAR_post_confirmation_lambda_arn=$arn" >>"$GITHUB_ENV"
       - name: terraform init
         run: terraform init -input=false -backend-config="bucket=$TF_STATE_BUCKET" -backend-config="region=$TF_VAR_aws_region"
       - run: terraform plan -input=false -out=tfplan
       - run: terraform apply -input=false tfplan
+      # Primera corrida: el apply acaba de crear el alias; ahora sí se conecta
+      # el trigger al user pool.
+      - name: Conectar el trigger de Cognito
+        run: |
+          if [ -n "$TF_VAR_post_confirmation_lambda_arn" ]; then exit 0; fi
+          arn=$(aws lambda get-alias --function-name mincome-backend --name live \
+            --query AliasArn --output text)
+          export TF_VAR_post_confirmation_lambda_arn=$arn
+          terraform plan -input=false -out=tfplan-trigger
+          terraform apply -input=false tfplan-trigger
       - name: Outputs (copy them to the GitHub variables)
         run: terraform output

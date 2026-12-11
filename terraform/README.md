@@ -48,10 +48,10 @@ Create an environment called **`production`** in both repositories (ideally with
 reviewers, and only `main` allowed to deploy). Then put the 12-digit account id (the
 `aws_account_id` output) in `AWS_ACCOUNT_ID` of [`deploy/production.env`](../deploy/production.env)
 in **both** repositories, and the region if it is not `us-east-2`. That is the only value you
-copy by hand: the role ARNs and the state bucket are derived from it, and everything Terraform
-or the deploys create is published in SSM Parameter Store (`/mincome/production/*`) and read from
-there (`scripts/load-ssm-config.sh`). A `production` **variable** with the same name as a key
-still wins over both.
+copy by hand: the role ARNs and the state bucket are derived from it, and the API URL that the
+deploy smoke test needs is published by Terraform in SSM Parameter Store
+(`/mincome/production/BACKEND_API_URL`, `scripts/load-ssm-config.sh`). A `production`
+**variable** with the same name as a key still wins over both.
 
 ## 3. Platform
 
@@ -63,8 +63,10 @@ terraform init -backend-config="bucket=<terraform_state_bucket>" -backend-config
 terraform apply
 ```
 
-The first apply takes ~15 minutes (RDS + RDS Proxy). It writes the values the deploys need to
-SSM (`ssm.tf`). Then put the real OpenAI key in its secret (it never goes through Terraform or
+The first apply takes ~15 minutes (RDS + RDS Proxy). It also creates both Lambdas (with a
+placeholder code that answers 503), the HTTP API, the daily job and the alarms, and then, in a
+second pass of the same workflow run, connects the Cognito post-confirmation trigger to the
+backend Lambda. Then put the real OpenAI key in its secret (it never goes through Terraform or
 GitHub):
 
 ```bash
@@ -78,15 +80,19 @@ Optionally set `WEB_APP_ORIGIN` (backend, the front's **https** origin, e.g.
 
 ## 4. Deploy order
 
-1. **Infra** (this repo). Creates everything above.
-2. **Deploy** (this repo). Deploys the backend and publishes `BACKEND_API_URL` and
-   `POST_CONFIRMATION_LAMBDA_ARN` to SSM.
-3. **Infra** again, so Cognito gets its post-confirmation trigger (without it, sign-ups never
-   create the `usuarios` row). It picks the ARN up from SSM by itself.
-4. **Deploy** of `mincome-ai-wrapper`. The OpenAI key is resolved at deploy time, so redeploy
-   the wrapper after changing the secret.
+Nothing here uses CloudFormation or SAM: Terraform owns the Lambdas and the API, and the
+Deploy workflows only upload code.
 
-The backend only invokes the AI at request time, so deploying it before the wrapper is fine.
+1. **Infra** (this repo). Creates everything above.
+2. The OpenAI key (previous section).
+3. **Deploy** (this repo). Uploads the backend code, runs the migrations with the new version
+   and moves the `live` alias to it.
+4. **Deploy** of `mincome-ai-wrapper`. It uploads the wrapper code, smoke-tests the new version
+   and moves its `live` alias.
+
+The backend only invokes the AI at request time, so step 3 before 4 is fine. Configuration
+changes (environment variables, memory) go through **Infra** and reach the Lambda with the next
+Deploy.
 
 ## Design notes and trade-offs
 
@@ -97,6 +103,7 @@ The backend only invokes the AI at request time, so deploying it before the wrap
 | No NAT | Private subnets only. The backend reaches the AI Lambda through a Lambda interface endpoint whose policy only allows invoking `mincome-ai-wrapper`. |
 | Admin access to the DB | Never from the internet. `db-access.tf` adds an EC2 Instance Connect Endpoint and a `t4g.nano` bastion with no public IP: `scripts/db-tunnel.ps1` opens an IAM-authenticated SSH tunnel to RDS for DBeaver/psql ([docs/base-de-datos.md](../docs/base-de-datos.md)). EICE alone only allows ports 22/3389, hence the bastion. Turn it off with `enable_database_access_endpoint = false`. |
 | Cognito auth flows | The web client allows `USER_SRP_AUTH` (frontend) and `USER_PASSWORD_AUTH` (one-call login for the Insomnia collection and scripts). |
+| No CloudFormation | Both Lambdas, the HTTP API, the scheduler and the alarms are Terraform (`backend.tf`, `ai-wrapper.tf`). Terraform creates each Lambda with placeholder code and ignores later code changes; the Deploy workflows upload the code (`update-function-code --publish`), run the migrations with the new version and move the `live` alias, so the deploy roles only need `lambda:*` on their own function. |
 | Deletion | `database_deletion_protection` and `cognito_deletion_protection` default to `true`; set them to `false` before `terraform destroy`. |
 
 Approximate monthly cost (us-east-2, on-demand, idle): RDS `db.t4g.micro` ~$12 +

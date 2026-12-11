@@ -73,8 +73,9 @@ resource "aws_cognito_user_pool" "main" {
     email_message        = "Tu código de verificación es {####}"
   }
 
-  # Post confirmation crea la fila en usuarios. El ARN sale del stack de SAM
-  # (BackendFunctionAliasArn), así que va vacío hasta el primer deploy.
+  # Post confirmation crea la fila en usuarios. Apunta al alias de la Lambda del
+  # backend, que depende de este user pool (su id va en su configuración): por
+  # eso el ARN entra en una segunda pasada, que el workflow Infra hace solo.
   dynamic "lambda_config" {
     for_each = var.post_confirmation_lambda_arn == "" ? [] : [1]
     content {

@@ -7,8 +7,8 @@
 # - Tres roles que GitHub asume con OIDC, solo desde el ambiente `production`
 #   del repositorio indicado:
 #     mincome-terraform          -> infra.yml del backend (terraform apply)
-#     mincome-backend-deploy     -> deploy.yml del backend (sam deploy)
-#     mincome-ai-wrapper-deploy  -> deploy.yml de mincome-ai-wrapper (sam deploy)
+#     mincome-backend-deploy     -> deploy.yml del backend (sube el código de la Lambda)
+#     mincome-ai-wrapper-deploy  -> deploy.yml de mincome-ai-wrapper (sube el código de la Lambda)
 #
 # El estado de este directorio es local (terraform.tfstate, ignorado por Git):
 # no contiene secretos y se puede reconstruir importando los recursos.
@@ -88,8 +88,6 @@ locals {
   oidc_arn = var.create_github_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : (
     "arn:${local.partition}:iam::${local.account_id}:oidc-provider/${local.oidc_host}"
   )
-  # Mismo patrón que los stacks: los roles que crean SAM y Terraform empiezan con mincome-.
-  mincome_roles = "arn:${local.partition}:iam::${local.account_id}:role/mincome-*"
 }
 
 # --- Estado de Terraform ------------------------------------------------------
@@ -196,102 +194,42 @@ resource "aws_iam_role_policy_attachment" "terraform_admin" {
   policy_arn = "arn:${local.partition}:iam::aws:policy/AdministratorAccess"
 }
 
-# Lo que necesita `sam deploy` para los stacks mincome-backend y mincome-ai-wrapper.
-data "aws_iam_policy_document" "sam_deploy" {
-  statement {
-    sid = "CloudFormation"
-    actions = [
-      "cloudformation:*",
-    ]
-    resources = [
-      "arn:${local.partition}:cloudformation:${var.aws_region}:${local.account_id}:stack/mincome-*/*",
-      "arn:${local.partition}:cloudformation:${var.aws_region}:${local.account_id}:stack/aws-sam-cli-managed-default/*",
-      "arn:${local.partition}:cloudformation:${var.aws_region}:aws:transform/Serverless-2016-10-31",
-    ]
-  }
-
-  statement {
-    sid = "CloudFormationRead"
-    actions = [
-      "cloudformation:ValidateTemplate",
-      "cloudformation:GetTemplateSummary",
-      "cloudformation:ListStacks",
-      "cloudformation:DescribeStacks",
-    ]
-    resources = ["*"]
-  }
-
-  statement {
-    sid     = "SamArtifactsBucket"
-    actions = ["s3:*"]
-    resources = [
-      "arn:${local.partition}:s3:::aws-sam-cli-managed-default-*",
-      "arn:${local.partition}:s3:::aws-sam-cli-managed-default-*/*",
-    ]
-  }
-
-  # Recursos de los templates. CloudFormation los crea con las credenciales de
-  # este rol.
-  statement {
-    sid = "StackResources"
-    actions = [
-      "lambda:*",
-      "apigateway:*",
-      "logs:*",
-      "cloudwatch:*",
-      "sns:*",
-      "sqs:*",
-      "scheduler:*",
-      "events:*",
-      "codedeploy:*",
-      "xray:*",
-      "ec2:DescribeSecurityGroups",
-      "ec2:DescribeSubnets",
-      "ec2:DescribeVpcs",
-      "ec2:DescribeNetworkInterfaces",
-    ]
-    resources = ["*"]
-  }
-
-  statement {
-    sid = "StackRoles"
-    actions = [
-      "iam:CreateRole",
-      "iam:DeleteRole",
-      "iam:GetRole",
-      "iam:TagRole",
-      "iam:UntagRole",
-      "iam:UpdateRole",
-      "iam:UpdateAssumeRolePolicy",
-      "iam:PutRolePolicy",
-      "iam:GetRolePolicy",
-      "iam:DeleteRolePolicy",
-      "iam:AttachRolePolicy",
-      "iam:DetachRolePolicy",
-      "iam:ListRolePolicies",
-      "iam:ListAttachedRolePolicies",
-      "iam:PassRole",
-    ]
-    resources = [local.mincome_roles]
-  }
-
-  statement {
-    sid       = "ServiceLinkedRoles"
-    actions   = ["iam:CreateServiceLinkedRole"]
-    resources = ["*"]
-  }
-
-  # Referencias dinámicas {{resolve:secretsmanager:...}} de los templates.
-  statement {
-    sid       = "ResolveSecrets"
-    actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-    resources = ["arn:${local.partition}:secretsmanager:${var.aws_region}:${local.account_id}:secret:mincome/*"]
+# Los deploys ya no usan CloudFormation: suben el código a una Lambda que
+# Terraform creó, publican una versión, la prueban y mueven el alias `live`.
+# Cada rol solo toca su función.
+locals {
+  deploy_functions = {
+    backend    = "mincome-backend"
+    ai_wrapper = "mincome-ai-wrapper"
   }
 }
 
-resource "aws_iam_policy" "sam_deploy" {
-  name   = "mincome-sam-deploy"
-  policy = data.aws_iam_policy_document.sam_deploy.json
+data "aws_iam_policy_document" "lambda_deploy" {
+  for_each = local.deploy_functions
+
+  statement {
+    sid = "DeployFunctionCode"
+    actions = [
+      "lambda:GetAlias",
+      "lambda:GetFunction",
+      "lambda:GetFunctionConfiguration",
+      "lambda:InvokeFunction",
+      "lambda:PublishVersion",
+      "lambda:UpdateAlias",
+      "lambda:UpdateFunctionCode",
+    ]
+    resources = [
+      "arn:${local.partition}:lambda:${var.aws_region}:${local.account_id}:function:${each.value}",
+      "arn:${local.partition}:lambda:${var.aws_region}:${local.account_id}:function:${each.value}:*",
+    ]
+  }
+}
+
+resource "aws_iam_policy" "lambda_deploy" {
+  for_each = local.deploy_functions
+
+  name   = "mincome-${replace(each.key, "_", "-")}-lambda-deploy"
+  policy = data.aws_iam_policy_document.lambda_deploy[each.key].json
 }
 
 # Los deploys leen de SSM lo que publicó Terraform (scripts/load-ssm-config.sh).
@@ -310,23 +248,6 @@ resource "aws_iam_policy" "ssm_read" {
   policy = data.aws_iam_policy_document.ssm_read.json
 }
 
-# Solo el backend publica estos dos, que salen de su stack de SAM.
-data "aws_iam_policy_document" "ssm_publish_backend" {
-  statement {
-    sid     = "PublishBackendOutputs"
-    actions = ["ssm:PutParameter"]
-    resources = [
-      "arn:${local.partition}:ssm:${var.aws_region}:${local.account_id}:parameter/mincome/production/BACKEND_API_URL",
-      "arn:${local.partition}:ssm:${var.aws_region}:${local.account_id}:parameter/mincome/production/POST_CONFIRMATION_LAMBDA_ARN",
-    ]
-  }
-}
-
-resource "aws_iam_policy" "ssm_publish_backend" {
-  name   = "mincome-backend-publish-outputs"
-  policy = data.aws_iam_policy_document.ssm_publish_backend.json
-}
-
 resource "aws_iam_role" "backend_deploy" {
   name                 = "mincome-backend-deploy"
   assume_role_policy   = data.aws_iam_policy_document.github_trust["backend"].json
@@ -335,17 +256,12 @@ resource "aws_iam_role" "backend_deploy" {
 
 resource "aws_iam_role_policy_attachment" "backend_deploy" {
   role       = aws_iam_role.backend_deploy.name
-  policy_arn = aws_iam_policy.sam_deploy.arn
+  policy_arn = aws_iam_policy.lambda_deploy["backend"].arn
 }
 
 resource "aws_iam_role_policy_attachment" "backend_deploy_ssm_read" {
   role       = aws_iam_role.backend_deploy.name
   policy_arn = aws_iam_policy.ssm_read.arn
-}
-
-resource "aws_iam_role_policy_attachment" "backend_deploy_ssm_publish" {
-  role       = aws_iam_role.backend_deploy.name
-  policy_arn = aws_iam_policy.ssm_publish_backend.arn
 }
 
 resource "aws_iam_role" "ai_wrapper_deploy" {
@@ -356,7 +272,7 @@ resource "aws_iam_role" "ai_wrapper_deploy" {
 
 resource "aws_iam_role_policy_attachment" "ai_wrapper_deploy" {
   role       = aws_iam_role.ai_wrapper_deploy.name
-  policy_arn = aws_iam_policy.sam_deploy.arn
+  policy_arn = aws_iam_policy.lambda_deploy["ai_wrapper"].arn
 }
 
 resource "aws_iam_role_policy_attachment" "ai_wrapper_deploy_ssm_read" {

@@ -1,5 +1,12 @@
 name: Deploy
 
+# Despliega el código del backend en la Lambda que creó Terraform (workflow
+# Infra). Sin CloudFormation:
+#   1. construye el paquete (esbuild, ~2 MB) y lo sube con update-function-code,
+#      que publica una versión nueva;
+#   2. corre las migraciones con esa versión mientras `live` sigue en la anterior;
+#   3. mueve `live` a la versión nueva;
+#   4. prueba GET /health y, si falla, regresa `live` a la versión anterior.
 # Manual por ahora. Para desplegar en cada merge a main, agrega
 # `push: { branches: [main] }`; el ambiente `production` sigue pidiendo
 # aprobación si se la configuran.
@@ -22,22 +29,11 @@ jobs:
     timeout-minutes: 30
     environment: production
     env:
-      STACK_NAME: mincome-backend
+      FUNCTION: mincome-backend
+      # Variables del ambiente `production` en GitHub; van por env y no dentro
+      # de `run:` para que no se interpreten como shell.
       AWS_REGION: ${{ vars.AWS_REGION }}
-      # Variables del ambiente `production` en GitHub (docs/despliegue.md).
-      # Van por env y no dentro de `run:` para que no se interpreten como shell.
-      PRIVATE_SUBNET_IDS: ${{ vars.PRIVATE_SUBNET_IDS }}
-      LAMBDA_SECURITY_GROUP_ID: ${{ vars.LAMBDA_SECURITY_GROUP_ID }}
-      DATABASE_PROXY_ENDPOINT: ${{ vars.DATABASE_PROXY_ENDPOINT }}
-      DATABASE_PROXY_RESOURCE_ID: ${{ vars.DATABASE_PROXY_RESOURCE_ID }}
-      COGNITO_USER_POOL_ID: ${{ vars.COGNITO_USER_POOL_ID }}
-      COGNITO_CLIENT_IDS: ${{ vars.COGNITO_CLIENT_IDS }}
-      WEB_APP_ORIGIN: ${{ vars.WEB_APP_ORIGIN }}
-      AI_WRAPPER_ROLE_ARN: ${{ vars.AI_WRAPPER_ROLE_ARN }}
-      AI_FUNCTION_ARN: ${{ vars.AI_FUNCTION_ARN }}
-      DATABASE_USER: ${{ vars.DATABASE_USER }}
-      IDEMPOTENCY_KEYS_SECRET_ARN: ${{ vars.IDEMPOTENCY_KEYS_SECRET_ARN }}
-      ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
       AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,82 +51,63 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - uses: aws-actions/setup-sam@341eee193f458fa5aae5d52c94b0c5cf3a1c5a52 # v3
-        with:
-          use-installer: true
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: ${{ env.AWS_DEPLOY_ROLE_ARN }}
           role-session-name: mincome-backend-deploy-${{ github.run_id }}
           aws-region: ${{ env.AWS_REGION }}
 
-      # Lo que publicó Terraform (workflow Infra): subredes, base, Cognito, etc.
-      - name: Cargar la configuración de la infraestructura
+      - name: Construir el paquete
         run: |
-          bash scripts/load-ssm-config.sh \
-            PRIVATE_SUBNET_IDS LAMBDA_SECURITY_GROUP_ID DATABASE_PROXY_ENDPOINT \
-            DATABASE_PROXY_RESOURCE_ID DATABASE_USER COGNITO_USER_POOL_ID \
-            COGNITO_CLIENT_IDS IDEMPOTENCY_KEYS_SECRET_ARN AI_WRAPPER_ROLE_ARN AI_FUNCTION_ARN
+          npm ci
+          npm run build:lambda
+          (cd dist-lambda && zip -q -9 -r "$RUNNER_TEMP/backend.zip" .)
+          ls -la "$RUNNER_TEMP/backend.zip"
 
-      # El paquete ya se probó en CI (npm run test:lambda-bundle).
-      - run: npm ci
-
-      - run: sam validate --lint
-      - run: sam build
-      - name: sam deploy
+      - name: Versión que atiende hoy
         run: |
-          overrides=(
-            "PrivateSubnetIds=$PRIVATE_SUBNET_IDS"
-            "LambdaSecurityGroupId=$LAMBDA_SECURITY_GROUP_ID"
-            "DatabaseProxyEndpoint=$DATABASE_PROXY_ENDPOINT"
-            "DatabaseProxyResourceId=$DATABASE_PROXY_RESOURCE_ID"
-            "CognitoUserPoolId=$COGNITO_USER_POOL_ID"
-            "CognitoClientIds=$COGNITO_CLIENT_IDS"
-            "WebAppOrigin=${WEB_APP_ORIGIN:-https://localhost:5173}"
-            "AiWrapperRoleArn=$AI_WRAPPER_ROLE_ARN"
-            "DatabaseUser=${DATABASE_USER:-mincome_admin}"
-            "IdempotencyKeysSecretArn=$IDEMPOTENCY_KEYS_SECRET_ARN"
-          )
-          # sam rechaza "Clave=" vacío; los opcionales solo van si tienen valor.
-          if [ -n "$AI_FUNCTION_ARN" ]; then overrides+=("AiFunctionArn=$AI_FUNCTION_ARN"); fi
-          if [ -n "$ALARM_EMAIL" ]; then overrides+=("AlarmEmail=$ALARM_EMAIL"); fi
-          sam deploy \
-            --stack-name "$STACK_NAME" \
-            --region "$AWS_REGION" \
-            --no-confirm-changeset \
-            --no-fail-on-empty-changeset \
-            --parameter-overrides "${overrides[@]}"
+          previous=$(aws lambda get-alias --function-name "$FUNCTION" --name live \
+            --query FunctionVersion --output text)
+          echo "PREVIOUS_VERSION=$previous" >>"$GITHUB_ENV"
+          echo "live atiende con la versión $previous"
 
-      # Para el wrapper de IA (BACKEND_API_URL) y para el trigger de Cognito
-      # (workflow Infra): salen del stack, así que se publican aquí.
-      - name: Publicar la URL del API y el trigger de Cognito en SSM
+      - name: Subir el código y publicar una versión
         run: |
-          output() {
-            aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
-              --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
-          }
-          api_url=$(output ApiUrl)
-          # El wrapper agrega /api/v1 por su cuenta.
-          aws ssm put-parameter --name /mincome/production/BACKEND_API_URL \
-            --value "${api_url%/api/v1}" --type String --overwrite
-          aws ssm put-parameter --name /mincome/production/POST_CONFIRMATION_LAMBDA_ARN \
-            --value "$(output BackendFunctionAliasArn)" --type String --overwrite
+          version=$(aws lambda update-function-code --function-name "$FUNCTION" \
+            --zip-file "fileb://$RUNNER_TEMP/backend.zip" --publish \
+            --query Version --output text)
+          aws lambda wait published-version-active --function-name "$FUNCTION" --qualifier "$version"
+          echo "NEW_VERSION=$version" >>"$GITHUB_ENV"
+          echo "Versión publicada: $version"
 
-      # En los despliegues siguientes las corre el hook PreTraffic antes de
-      # mover el alias; el primero crea el alias sin pasar por CodeDeploy.
-      # Repetirlas no hace nada si ya están aplicadas.
-      - name: Migraciones
+      # La base está en una VPC privada y GitHub no llega: las migraciones las
+      # corre la propia Lambda. Repetirlas no hace nada si ya están aplicadas.
+      - name: Migraciones con la versión nueva
         run: |
-          function_name=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
-            --query "Stacks[0].Outputs[?OutputKey=='BackendFunctionName'].OutputValue" --output text)
-          aws lambda invoke --function-name "$function_name:live" \
-            --cli-binary-format raw-in-base64-out --cli-read-timeout 90 \
+          aws lambda invoke --function-name "$FUNCTION:$NEW_VERSION" \
+            --cli-binary-format raw-in-base64-out --cli-read-timeout 120 \
             --payload '{"job": "migrate"}' migrate-result.json > invoke-meta.json
           cat migrate-result.json; echo
-          if grep -q FunctionError invoke-meta.json; then exit 1; fi
+          if grep -q FunctionError invoke-meta.json; then
+            echo "::error::Las migraciones fallaron; live sigue en la versión $PREVIOUS_VERSION"
+            exit 1
+          fi
 
-      - name: Smoke test
+      - name: Mover live a la versión nueva
         run: |
-          api_url=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
-            --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
-          curl --fail --silent --show-error --retry 3 "$api_url/health"
+          aws lambda update-alias --function-name "$FUNCTION" --name live \
+            --function-version "$NEW_VERSION" --query FunctionVersion --output text
+
+      - name: Smoke test (si falla, live regresa a la versión anterior)
+        run: |
+          bash scripts/load-ssm-config.sh BACKEND_API_URL
+          url="$BACKEND_API_URL/api/v1/health"
+          if curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$url"; then
+            echo
+            echo "### Backend desplegado: versión $NEW_VERSION" >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "::error::El smoke test falló; live regresa a la versión $PREVIOUS_VERSION"
+          aws lambda update-alias --function-name "$FUNCTION" --name live \
+            --function-version "$PREVIOUS_VERSION" --query FunctionVersion --output text
+          exit 1

@@ -27,6 +27,7 @@ Todos los cambios importantes de este proyecto se anotan aquí, con el formato d
 
 ### Cambiado
 
+- Las Lambdas (backend y wrapper de IA), el HTTP API, el proceso diario y las alarmas pasan de SAM/CloudFormation a Terraform. Los workflows Deploy solo suben el código, publican una versión, corren las migraciones con ella y mueven el alias `live`; sus roles ya no tienen permisos de CloudFormation.
 - El esquema ya no vive en `terraform/tables.tf`: pasó a migraciones.
 - Los planes se llaman `normal` y `premium`, igual que los grupos de Cognito.
 - Un JSON mal formado responde `422 validation_error`, como cualquier body inválido.

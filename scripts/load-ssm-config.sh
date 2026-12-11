@@ -2,9 +2,9 @@
 # Usage: load-ssm-config.sh <VAR>...
 # Para cada <VAR> que el job todavía no tenga (una variable de GitHub gana),
 # lee el parámetro /mincome/production/<VAR> de SSM Parameter Store y lo deja
-# en $GITHUB_ENV. Terraform publica ahí lo que crea (terraform/ssm.tf) y los
-# despliegues, la URL del API y el trigger de Cognito: así nadie copia salidas
-# a mano. Requiere credenciales de AWS ya configuradas.
+# en $GITHUB_ENV. Terraform publica ahí lo que los despliegues necesitan
+# (terraform/ssm.tf): así nadie copia salidas a mano. Requiere credenciales de
+# AWS ya configuradas.
 set -euo pipefail
 prefix=${SSM_PREFIX:-/mincome/production}
 
