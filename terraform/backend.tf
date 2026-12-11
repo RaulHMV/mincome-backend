@@ -13,12 +13,15 @@ locals {
   backend_function_name = "mincome-backend"
   backend_function_arn  = "arn:${local.partition}:lambda:${var.aws_region}:${local.account_id}:function:${local.backend_function_name}"
 
-  web_origin = var.web_app_origin == "" ? "https://localhost:5173" : var.web_app_origin
+  # El front desplegado (si ya hay), Vite en desarrollo (contrato-api.md,
+  # Infraestructura) y Capacitor Android. Permitir localhost no abre nada: la API
+  # pide un JWT en el header Authorization, no cookies.
   # API Gateway solo acepta orígenes http(s): capacitor://localhost (iOS) se
   # rechaza al crear el API, así que la app de iOS debe usar CapacitorHttp
   # (peticiones nativas, sin CORS). La app sí acepta el origen en CORS_ORIGINS.
-  api_cors_origins = [local.web_origin, "https://localhost"]
-  app_cors_origins = [local.web_origin, "capacitor://localhost", "https://localhost"]
+  web_origins      = var.web_app_origin == "" ? [] : [var.web_app_origin]
+  api_cors_origins = concat(local.web_origins, ["http://localhost:5173", "https://localhost"])
+  app_cors_origins = concat(local.web_origins, ["http://localhost:5173", "capacitor://localhost", "https://localhost"])
 
   proxy_resource_id = element(split(":", aws_db_proxy.database.arn), 6)
 

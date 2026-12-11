@@ -43,7 +43,7 @@ La configuración de las Lambdas (red, base, Cognito, llaves, CORS, el alias de 
 
 | Variable | Para qué |
 |---|---|
-| `WEB_APP_ORIGIN` | Origen https del front, para CORS. Vacío usa `https://localhost:5173`; no puede ser `https://localhost`, que siempre está permitido |
+| `WEB_APP_ORIGIN` | Origen https del front desplegado, para CORS. Vacío mientras no haya: `http://localhost:5173` (Vite) y `https://localhost` (Capacitor Android) siempre están permitidos |
 | `ALARM_EMAIL` | Quién recibe las alarmas. Vacío crea las alarmas sin notificaciones |
 
 La llave de idempotencia cifra las respuestas guardadas por `Idempotency-Key`. Para rotarla, pon la nueva primero y la anterior después, separadas por coma (`aws secretsmanager put-secret-value --secret-id mincome/backend/idempotency-keys`); cuando pasen 24 horas (lo que dura una llave), quita la anterior. Entra a la Lambda en el siguiente **Infra**.
