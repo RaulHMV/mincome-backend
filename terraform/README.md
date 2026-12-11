@@ -91,7 +91,7 @@ Deploy workflows only upload code.
    and moves its `live` alias.
 5. **Deploy** of `mincome-frontend`. It builds the Vite app with the API URL and the Cognito ids
    it reads from SSM, syncs it to the `mincome-frontend-<account>` bucket and invalidates
-   CloudFront. The app is at the `web_url` output (`https://<id>.cloudfront.net`), which is
+   CloudFront (only `/assets/*` is cached there). The app is at the `web_url` output (`https://<id>.cloudfront.net`), which is
    already allowed in the API's CORS.
 
 The backend only invokes the AI at request time, so step 3 before 4 is fine. Configuration
@@ -109,7 +109,7 @@ Deploy.
 | Cognito auth flows | The web client allows `USER_SRP_AUTH` (frontend) and `USER_PASSWORD_AUTH` (one-call login for the Insomnia collection and scripts). A user who turned on MFA gets a `SOFTWARE_TOKEN_MFA` challenge in both. |
 | MFA and devices | Optional TOTP MFA (authenticator app, no SMS cost), turned on by each user. Remembered devices are opt-in (`device_only_remembered_on_user_prompt`) and skip the MFA code. `GlobalSignOut` revokes every refresh token, but issued access/ID tokens stay valid until they expire (60 min): the API Gateway JWT authorizer does not ask Cognito. Cognito cannot sign out a single device. |
 | No CloudFormation | Both Lambdas, the HTTP API, the scheduler and the alarms are Terraform (`backend.tf`, `ai-wrapper.tf`). Terraform creates each Lambda with placeholder code and ignores later code changes; the Deploy workflows upload the code (`update-function-code --publish`), run the migrations with the new version and move the `live` alias, so the deploy roles only need `lambda:*` on their own function. |
-| Web app hosting | `frontend.tf`: private S3 bucket behind CloudFront with Origin Access Control, HTTPS on the default `*.cloudfront.net` certificate (a custom domain needs an ACM certificate in us-east-1). `index.html` is never cached; the hashed assets are. 403/404 return `index.html` so React Router can resolve deep links. The deploy role can only sync that bucket and create invalidations. |
+| Web app hosting | `frontend.tf`: private S3 bucket behind CloudFront with Origin Access Control, HTTPS on the default `*.cloudfront.net` certificate (a custom domain needs an ACM certificate in us-east-1). CloudFront only caches `/assets/*` (hashed by Vite); `/`, `index.html` and every route are always fresh. 403/404 return `index.html` so React Router can resolve deep links. The deploy role can only sync that bucket and create invalidations. |
 | Deletion | `database_deletion_protection` and `cognito_deletion_protection` default to `true`; set them to `false` before `terraform destroy`. |
 
 Approximate monthly cost (us-east-2, on-demand, idle): RDS `db.t4g.micro` ~$12 +

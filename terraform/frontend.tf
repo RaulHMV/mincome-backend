@@ -1,7 +1,6 @@
 # El front (React + Vite): archivos estáticos en un bucket S3 privado, servidos
 # por CloudFront con HTTPS. Terraform crea la infraestructura; el workflow
-# Deploy de mincome-frontend solo sube los archivos (aws s3 sync) e invalida la
-# caché de index.html.
+# Deploy de mincome-frontend solo sube los archivos (aws s3 sync).
 #
 # Sin dominio propio: la URL es https://<id>.cloudfront.net (certificado de
 # CloudFront). Un dominio propio necesitaría un certificado de ACM en us-east-1.
@@ -66,26 +65,27 @@ resource "aws_cloudfront_distribution" "web" {
     origin_access_control_id = aws_cloudfront_origin_access_control.web.id
   }
 
-  # Los archivos de Vite llevan el hash en el nombre: se pueden guardar mucho tiempo.
+  # Nada se guarda en CloudFront salvo /assets/*: así "/", index.html y las
+  # rutas de React Router siempre traen la versión recién desplegada.
   default_cache_behavior {
     target_origin_id           = "web-bucket"
     viewer_protocol_policy     = "redirect-to-https"
     allowed_methods            = ["GET", "HEAD", "OPTIONS"]
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
-    cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
+    cache_policy_id            = data.aws_cloudfront_cache_policy.disabled.id
     response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security.id
   }
 
-  # index.html nunca se guarda: es lo que apunta a los archivos con hash nuevos.
+  # Vite pone el hash en el nombre de lo que va en /assets: se guarda mucho tiempo.
   ordered_cache_behavior {
-    path_pattern               = "/index.html"
+    path_pattern               = "/assets/*"
     target_origin_id           = "web-bucket"
     viewer_protocol_policy     = "redirect-to-https"
     allowed_methods            = ["GET", "HEAD", "OPTIONS"]
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
-    cache_policy_id            = data.aws_cloudfront_cache_policy.disabled.id
+    cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
     response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security.id
   }
 
