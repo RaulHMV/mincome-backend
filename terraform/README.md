@@ -50,7 +50,7 @@ reviewers, and only `main` allowed to deploy). Then put the 12-digit account id 
 in **both** repositories, and the region if it is not `us-east-2`. That is the only value you
 copy by hand: the role ARNs and the state bucket are derived from it, and the API URL that the
 deploy smoke test needs is published by Terraform in SSM Parameter Store
-(`/mincome/production/BACKEND_API_URL`, `scripts/load-ssm-config.sh`). A `production`
+(`/mincome/production/BACKEND_API_ENDPOINT`, `scripts/load-ssm-config.sh`). A `production`
 **variable** with the same name as a key still wins over both.
 
 ## 3. Platform

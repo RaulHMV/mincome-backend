@@ -100,8 +100,8 @@ jobs:
 
       - name: Smoke test (si falla, live regresa a la versión anterior)
         run: |
-          bash scripts/load-ssm-config.sh BACKEND_API_URL
-          url="$BACKEND_API_URL/api/v1/health"
+          bash scripts/load-ssm-config.sh BACKEND_API_ENDPOINT
+          url="$BACKEND_API_ENDPOINT/api/v1/health"
           if curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$url"; then
             echo
             echo "### Backend desplegado: versión $NEW_VERSION" >>"$GITHUB_STEP_SUMMARY"
