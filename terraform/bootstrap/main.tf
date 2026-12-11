@@ -54,6 +54,18 @@ variable "ai_wrapper_repository" {
   default     = "RaulHMV@214726996/mincome-ai-wrapper@1436231607"
 }
 
+variable "frontend_repository" {
+  description = "Web app repository as its OIDC sub prefix without repo: (see backend_repository)."
+  type        = string
+  default     = "RaulHMV@214726996/mincome-frontend@1427672243"
+}
+
+variable "frontend_extra_repositories" {
+  description = "More web app repositories (same format) allowed to assume its deploy role, e.g. a fork."
+  type        = list(string)
+  default     = []
+}
+
 variable "backend_extra_repositories" {
   description = "More backend repositories (same format) allowed to assume the Terraform and backend deploy roles, e.g. a fork."
   type        = list(string)
@@ -160,6 +172,7 @@ data "aws_iam_policy_document" "github_trust" {
     terraform  = concat([var.backend_repository], var.backend_extra_repositories)
     backend    = concat([var.backend_repository], var.backend_extra_repositories)
     ai_wrapper = concat([var.ai_wrapper_repository], var.ai_wrapper_extra_repositories)
+    frontend   = concat([var.frontend_repository], var.frontend_extra_repositories)
   }
 
   statement {
@@ -280,6 +293,53 @@ resource "aws_iam_role_policy_attachment" "ai_wrapper_deploy_ssm_read" {
   policy_arn = aws_iam_policy.ssm_read.arn
 }
 
+# El front se despliega sin CloudFormation ni Lambda: sube archivos a su bucket
+# (creado por Terraform, frontend.tf) e invalida la caché de CloudFront.
+data "aws_iam_policy_document" "frontend_deploy" {
+  statement {
+    sid     = "ListBucket"
+    actions = ["s3:ListBucket", "s3:GetBucketLocation"]
+    resources = [
+      "arn:${local.partition}:s3:::mincome-frontend-${local.account_id}",
+    ]
+  }
+
+  statement {
+    sid     = "SyncObjects"
+    actions = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = [
+      "arn:${local.partition}:s3:::mincome-frontend-${local.account_id}/*",
+    ]
+  }
+
+  statement {
+    sid       = "InvalidateCache"
+    actions   = ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"]
+    resources = ["arn:${local.partition}:cloudfront::${local.account_id}:distribution/*"]
+  }
+}
+
+resource "aws_iam_policy" "frontend_deploy" {
+  name   = "mincome-frontend-deploy"
+  policy = data.aws_iam_policy_document.frontend_deploy.json
+}
+
+resource "aws_iam_role" "frontend_deploy" {
+  name                 = "mincome-frontend-deploy"
+  assume_role_policy   = data.aws_iam_policy_document.github_trust["frontend"].json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy_attachment" "frontend_deploy" {
+  role       = aws_iam_role.frontend_deploy.name
+  policy_arn = aws_iam_policy.frontend_deploy.arn
+}
+
+resource "aws_iam_role_policy_attachment" "frontend_deploy_ssm_read" {
+  role       = aws_iam_role.frontend_deploy.name
+  policy_arn = aws_iam_policy.ssm_read.arn
+}
+
 output "aws_account_id" {
   description = "AWS_ACCOUNT_ID in deploy/production.env of both repos."
   value       = local.account_id
@@ -307,4 +367,9 @@ output "backend_deploy_role_arn" {
 output "ai_wrapper_deploy_role_arn" {
   description = "GitHub variable AWS_DEPLOY_ROLE_ARN (mincome-ai-wrapper repo)."
   value       = aws_iam_role.ai_wrapper_deploy.arn
+}
+
+output "frontend_deploy_role_arn" {
+  description = "GitHub variable AWS_DEPLOY_ROLE_ARN (mincome-frontend repo)."
+  value       = aws_iam_role.frontend_deploy.arn
 }

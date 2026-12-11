@@ -97,3 +97,12 @@ output "backend_function_name" {
 output "alarm_topic_arn" {
   value = aws_sns_topic.alarms.arn
 }
+
+output "web_url" {
+  description = "URL of the web app (CloudFront)."
+  value       = "https://${aws_cloudfront_distribution.web.domain_name}"
+}
+
+output "web_bucket" {
+  value = aws_s3_bucket.web.bucket
+}

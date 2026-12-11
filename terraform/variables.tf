@@ -89,7 +89,7 @@ variable "post_confirmation_lambda_arn" {
 }
 
 variable "web_app_origin" {
-  description = "https origin of the deployed web app, e.g. https://app.example.com (CORS). Empty while there is none: http://localhost:5173 (Vite) and https://localhost (Capacitor Android) are always allowed."
+  description = "Extra https origin for CORS, e.g. https://app.example.com if the front gets its own domain. The CloudFront URL (frontend.tf), http://localhost:5173 (Vite) and https://localhost (Capacitor Android) are always allowed."
   type        = string
   default     = ""
 

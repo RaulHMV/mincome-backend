@@ -27,6 +27,7 @@ Todos los cambios importantes de este proyecto se anotan aquí, con el formato d
 
 ### Cambiado
 
+- El front se hospeda en la cuenta nueva: bucket S3 privado detrás de CloudFront con HTTPS (`terraform/frontend.tf`) y un rol `mincome-frontend-deploy` para su workflow. Su URL entra sola al CORS del API.
 - Cognito: MFA opcional con app autenticadora (TOTP) y dispositivos recordados, que el usuario elige recordar y que ya no piden el código. El CORS del API permite `http://localhost:5173` (Vite en desarrollo).
 - Las Lambdas (backend y wrapper de IA), el HTTP API, el proceso diario y las alarmas pasan de SAM/CloudFormation a Terraform. Los workflows Deploy solo suben el código, publican una versión, corren las migraciones con ella y mueven el alias `live`; sus roles ya no tienen permisos de CloudFormation.
 - El esquema ya no vive en `terraform/tables.tf`: pasó a migraciones.

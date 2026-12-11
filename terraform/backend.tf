@@ -19,7 +19,9 @@ locals {
   # API Gateway solo acepta orígenes http(s): capacitor://localhost (iOS) se
   # rechaza al crear el API, así que la app de iOS debe usar CapacitorHttp
   # (peticiones nativas, sin CORS). La app sí acepta el origen en CORS_ORIGINS.
-  web_origins      = var.web_app_origin == "" ? [] : [var.web_app_origin]
+  # El front de CloudFront (frontend.tf) siempre; web_app_origin agrega un
+  # dominio propio, si lo hay.
+  web_origins      = compact(["https://${aws_cloudfront_distribution.web.domain_name}", var.web_app_origin])
   api_cors_origins = concat(local.web_origins, ["http://localhost:5173", "https://localhost"])
   app_cors_origins = concat(local.web_origins, ["http://localhost:5173", "capacitor://localhost", "https://localhost"])
 

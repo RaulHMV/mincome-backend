@@ -1,0 +1,160 @@
+# El front (React + Vite): archivos estáticos en un bucket S3 privado, servidos
+# por CloudFront con HTTPS. Terraform crea la infraestructura; el workflow
+# Deploy de mincome-frontend solo sube los archivos (aws s3 sync) e invalida la
+# caché de index.html.
+#
+# Sin dominio propio: la URL es https://<id>.cloudfront.net (certificado de
+# CloudFront). Un dominio propio necesitaría un certificado de ACM en us-east-1.
+
+locals {
+  web_bucket_name = "mincome-frontend-${local.account_id}"
+}
+
+resource "aws_s3_bucket" "web" {
+  bucket = local.web_bucket_name
+}
+
+resource "aws_s3_bucket_public_access_block" "web" {
+  bucket                  = aws_s3_bucket.web.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "web" {
+  bucket = aws_s3_bucket.web.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+# Origin Access Control: solo esta distribución puede leer el bucket.
+resource "aws_cloudfront_origin_access_control" "web" {
+  name                              = "mincome-frontend"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+# Políticas administradas de AWS.
+data "aws_cloudfront_cache_policy" "optimized" {
+  name = "Managed-CachingOptimized"
+}
+
+data "aws_cloudfront_cache_policy" "disabled" {
+  name = "Managed-CachingDisabled"
+}
+
+data "aws_cloudfront_response_headers_policy" "security" {
+  name = "Managed-SecurityHeadersPolicy"
+}
+
+resource "aws_cloudfront_distribution" "web" {
+  enabled             = true
+  comment             = "Mincome web app"
+  default_root_object = "index.html"
+  price_class         = "PriceClass_100"
+  http_version        = "http2and3"
+
+  origin {
+    domain_name              = aws_s3_bucket.web.bucket_regional_domain_name
+    origin_id                = "web-bucket"
+    origin_access_control_id = aws_cloudfront_origin_access_control.web.id
+  }
+
+  # Los archivos de Vite llevan el hash en el nombre: se pueden guardar mucho tiempo.
+  default_cache_behavior {
+    target_origin_id           = "web-bucket"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD", "OPTIONS"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
+    response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security.id
+  }
+
+  # index.html nunca se guarda: es lo que apunta a los archivos con hash nuevos.
+  ordered_cache_behavior {
+    path_pattern               = "/index.html"
+    target_origin_id           = "web-bucket"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD", "OPTIONS"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = data.aws_cloudfront_cache_policy.disabled.id
+    response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security.id
+  }
+
+  # React Router: una ruta como /tarjetas no existe como archivo; S3 contesta
+  # 403 y se devuelve index.html para que la app la resuelva.
+  custom_error_response {
+    error_code            = 403
+    response_code         = 200
+    response_page_path    = "/index.html"
+    error_caching_min_ttl = 0
+  }
+
+  custom_error_response {
+    error_code            = 404
+    response_code         = 200
+    response_page_path    = "/index.html"
+    error_caching_min_ttl = 0
+  }
+
+  restrictions {
+    geo_restriction {
+      restriction_type = "none"
+    }
+  }
+
+  viewer_certificate {
+    cloudfront_default_certificate = true
+  }
+}
+
+data "aws_iam_policy_document" "web_bucket" {
+  statement {
+    sid       = "ReadFromThisDistributionOnly"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.web.arn}/*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [aws_cloudfront_distribution.web.arn]
+    }
+  }
+
+  statement {
+    sid       = "TlsOnly"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.web.arn, "${aws_s3_bucket.web.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "web" {
+  bucket     = aws_s3_bucket.web.id
+  policy     = data.aws_iam_policy_document.web_bucket.json
+  depends_on = [aws_s3_bucket_public_access_block.web]
+}
