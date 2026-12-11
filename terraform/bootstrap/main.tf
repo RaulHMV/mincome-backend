@@ -294,7 +294,8 @@ resource "aws_iam_role_policy_attachment" "ai_wrapper_deploy_ssm_read" {
 }
 
 # El front se despliega sin CloudFormation ni Lambda: sube archivos a su bucket
-# (creado por Terraform, frontend.tf) e invalida la caché de CloudFront.
+# (creado por Terraform, frontend.tf), invalida la caché de CloudFront y firma
+# el APK de Android con la llave que Terraform guardó en Secrets Manager.
 data "aws_iam_policy_document" "frontend_deploy" {
   statement {
     sid     = "ListBucket"
@@ -316,6 +317,13 @@ data "aws_iam_policy_document" "frontend_deploy" {
     sid       = "InvalidateCache"
     actions   = ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"]
     resources = ["arn:${local.partition}:cloudfront::${local.account_id}:distribution/*"]
+  }
+
+  # La llave que firma el APK (terraform/frontend.tf).
+  statement {
+    sid       = "ReadAndroidSigningKey"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = ["arn:${local.partition}:secretsmanager:${var.aws_region}:${local.account_id}:secret:mincome/frontend/android-signing-*"]
   }
 }
 

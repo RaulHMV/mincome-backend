@@ -158,3 +158,44 @@ resource "aws_s3_bucket_policy" "web" {
   policy     = data.aws_iam_policy_document.web_bucket.json
   depends_on = [aws_s3_bucket_public_access_block.web]
 }
+
+# ------------------------------------------------------------ APK de Android
+# La llave que firma el APK que se descarga desde el front (/downloads/mincome.apk).
+# Siempre la misma: Android solo instala una versión nueva encima de la anterior
+# si viene firmada con la misma llave y el mismo certificado. Terraform la
+# genera, la guarda en Secrets Manager y el workflow Deploy de mincome-frontend
+# la lee para firmar. Si se pierde o se regenera, quien ya tenga la app tendrá
+# que desinstalarla antes de instalar la nueva.
+resource "tls_private_key" "android_signing" {
+  algorithm = "RSA"
+  rsa_bits  = 4096
+}
+
+resource "tls_self_signed_cert" "android_signing" {
+  private_key_pem = tls_private_key.android_signing.private_key_pem
+
+  subject {
+    common_name  = "Mincome"
+    organization = "Mincome"
+    country      = "MX"
+  }
+
+  # Google pide al menos 25 años para una llave de firma; con 30 nunca se renueva.
+  validity_period_hours = 24 * 365 * 30
+  early_renewal_hours   = 0
+  allowed_uses          = ["digital_signature"]
+}
+
+resource "aws_secretsmanager_secret" "android_signing" {
+  name                    = "mincome/frontend/android-signing"
+  description             = "Key and certificate (PEM, JSON) that sign the Android APK of mincome-frontend."
+  recovery_window_in_days = 7
+}
+
+resource "aws_secretsmanager_secret_version" "android_signing" {
+  secret_id = aws_secretsmanager_secret.android_signing.id
+  secret_string = jsonencode({
+    privateKeyPem  = tls_private_key.android_signing.private_key_pem
+    certificatePem = tls_self_signed_cert.android_signing.cert_pem
+  })
+}
