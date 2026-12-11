@@ -23,9 +23,12 @@ Todos los cambios importantes de este proyecto se anotan aquí, con el formato d
 - Handler de Lambda para API Gateway, Cognito, el proceso diario y las migraciones, empaquetado con esbuild (~2 MB en zip).
 - Plantilla de AWS SAM, RDS Proxy y usuaria de la app en Terraform, CI y despliegue con OIDC (docs/despliegue.md).
 - Pruebas unitarias de los cálculos, e2e de cada endpoint y escenarios de falla cercanos a producción.
+- `POST /chat` regresa `blocks`: los datos de la IA que el front pinta como tablas y gráficas.
 
 ### Cambiado
 
 - El esquema ya no vive en `terraform/tables.tf`: pasó a migraciones.
 - Los planes se llaman `normal` y `premium`, igual que los grupos de Cognito.
 - Un JSON mal formado responde `422 validation_error`, como cualquier body inválido.
+- `POST /chat` cambia de formato: recibe `{ content, conversationId }` (antes `message`) y responde con `message`, el mensaje guardado de Piggy, en lugar de `answer`, `strategy` y `toolsUsed`.
+- El tope mensual de premium sube de 200,000 a 600,000 tokens.

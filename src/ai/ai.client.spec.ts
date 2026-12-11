@@ -16,6 +16,12 @@ const REPLY = {
   answer: 'Tienes $1,000.00 de saldo libre.',
   strategy: 'get_balance',
   toolsUsed: ['get_balance'],
+  blocks: [
+    {
+      type: 'table',
+      data: { columns: ['Cuenta', 'Saldo'], rows: [['Nómina', 1000]] },
+    },
+  ],
   usage: { inputTokens: 120, outputTokens: 30 },
 };
 
@@ -129,6 +135,30 @@ describe('AiClient', () => {
       await expect(ai.chat(REQUEST, AUTH)).resolves.toEqual({
         ...REPLY,
         toolsUsed: [],
+      });
+    });
+
+    it('sin blocks los completa con []', async () => {
+      const { blocks: _omitted, ...withoutBlocks } = REPLY;
+      const { client } = lambdaReturning(httpReply(200, withoutBlocks));
+      const ai = new AiClient(lambdaConfig(), null, client);
+      await expect(ai.chat(REQUEST, AUTH)).resolves.toEqual({
+        ...REPLY,
+        blocks: [],
+      });
+    });
+
+    it('deja pasar los data de los blocks sin validarlos', async () => {
+      const blocks = [
+        { type: 'chart', data: { series: [1, 2], nested: { any: true } } },
+        { type: 'table', data: null },
+        { type: 'text', data: 'hola' },
+      ];
+      const { client } = lambdaReturning(httpReply(200, { ...REPLY, blocks }));
+      const ai = new AiClient(lambdaConfig(), null, client);
+      await expect(ai.chat(REQUEST, AUTH)).resolves.toEqual({
+        ...REPLY,
+        blocks,
       });
     });
 

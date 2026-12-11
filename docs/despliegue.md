@@ -75,7 +75,7 @@ Además de los anteriores, todos bajo `/api/v1` y con el JWT de Cognito:
 
 | Ruta | Qué hace |
 |---|---|
-| `POST /chat` | Solo premium. Cuerpo `{ message, conversationId? }` (máx. 2000 caracteres). Responde `{ conversationId, answer, strategy, toolsUsed, aiUsage: { period, queriesUsed, tokensUsed } }` |
+| `POST /chat` | Solo premium. Cuerpo `{ content, conversationId }`: `content` de 1 a 2000 caracteres; con `conversationId` en `null` o ausente se abre una conversación nueva. Responde `{ conversationId, message: { id, role, content, createdAt }, blocks: [{ type, data }], aiUsage: { period, queriesUsed, tokensUsed } }`. `blocks` son los datos que el front pinta como tablas y gráficas: llegan tal cual de la IA (`[]` si no manda) y no se guardan |
 | `GET /conversations`, `GET /conversations/:id`, `DELETE /conversations/:id` | Historial del chat (premium); ver el README |
 | `GET /balances/summary?date` | `{ date, freeBalance, creditUsed, pocketsBalance, netWorth }` al día `date` (hoy en la zona del usuario si no se manda) |
 | `GET /transactions?page&pageSize&from&to&type&categoryId&accountId&cardId&search` | `Page<Transaction>`, del más reciente al más viejo. `search` busca en concepto, comercio y notas |

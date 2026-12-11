@@ -17,6 +17,10 @@ export const aiChatResponseSchema = z.object({
   answer: z.string().min(1),
   strategy: z.string().min(1),
   toolsUsed: z.array(z.string()).default([]),
+  /** Los datos que el front pinta como tablas y gráficas; `data` pasa sin validar. */
+  blocks: z
+    .array(z.object({ type: z.string().min(1), data: z.unknown() }))
+    .default([]),
   usage: z.object({
     inputTokens: tokenCount,
     outputTokens: tokenCount,
