@@ -14,7 +14,11 @@ import type { AiQuotasRepository } from '../plans/ai-quotas.repository';
 import type { PlansRepository } from '../plans/plans.repository';
 import type { ChatRepository } from './chat.repository';
 import { ChatService, HISTORY_LIMIT } from './chat.service';
-import { chatRequestSchema, MAX_CHAT_MESSAGE_LENGTH } from './dto/chat.dto';
+import {
+  chatRequestSchema,
+  languageFromHeader,
+  MAX_CHAT_MESSAGE_LENGTH,
+} from './dto/chat.dto';
 
 const USER: AuthUser = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -313,6 +317,18 @@ describe('ChatService.chat', () => {
     const result = await service.chat(USER, { content: 'Hola' }, AUTH);
     expect(result.blocks).toEqual([]);
   });
+
+  it('reenvía language a la IA cuando viene en la petición', async () => {
+    const { service, aiClient } = setup();
+    await service.chat(USER, { content: 'How much do I have?', language: 'en' }, AUTH);
+    expect(aiClient.chat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'How much do I have?',
+        language: 'en',
+      }),
+      AUTH,
+    );
+  });
 });
 
 describe('chatRequestSchema', () => {
@@ -340,5 +356,32 @@ describe('chatRequestSchema', () => {
     expect(accepts({ content: '   ' })).toBe(false);
     // El formato anterior.
     expect(accepts({ message: 'Hola' })).toBe(false);
+  });
+
+  it('acepta language es, en o ausente, y rechaza otros idiomas', () => {
+    expect(chatRequestSchema.parse({ content: 'Hi', language: 'en' })).toEqual({
+      content: 'Hi',
+      language: 'en',
+    });
+    expect(
+      chatRequestSchema.parse({ content: 'Hola', language: 'es' }),
+    ).toEqual({
+      content: 'Hola',
+      language: 'es',
+    });
+    expect(
+      chatRequestSchema.safeParse({ content: 'Bonjour', language: 'fr' })
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe('languageFromHeader', () => {
+  it('extrae es o en de Accept-Language', () => {
+    expect(languageFromHeader('en')).toBe('en');
+    expect(languageFromHeader('en-US,en;q=0.9,es;q=0.8')).toBe('en');
+    expect(languageFromHeader('es-MX,es;q=0.9')).toBe('es');
+    expect(languageFromHeader('fr-FR')).toBeUndefined();
+    expect(languageFromHeader(undefined)).toBeUndefined();
   });
 });

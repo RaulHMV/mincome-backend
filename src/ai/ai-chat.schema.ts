@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export type ChatLanguage = 'es' | 'en';
+
 /** Request de POST /v1/chat del API de IA (mincome-ai-wrapper). */
 export interface AiChatRequest {
   message: string;
@@ -8,6 +10,8 @@ export interface AiChatRequest {
   timeZone?: string;
   /** "Hoy" del usuario, YYYY-MM-DD. */
   today?: string;
+  /** Idioma en el que Piggy debe responder. */
+  language?: ChatLanguage;
 }
 
 const tokenCount = z.number().int().min(0).max(1_000_000_000);

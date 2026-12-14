@@ -99,6 +99,7 @@ export class ChatService {
         history,
         timeZone: user.timeZone,
         today: todayIn(user.timeZone),
+        ...(dto.language ? { language: dto.language } : {}),
       },
       userAuthorization,
     );

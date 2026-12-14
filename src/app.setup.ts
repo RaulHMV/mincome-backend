@@ -11,7 +11,12 @@ export function configureApp(app: INestApplication): void {
   app.setGlobalPrefix(API_PREFIX);
   app.enableCors({
     origin: config.corsOrigins,
-    allowedHeaders: ['Authorization', 'Content-Type', IDEMPOTENCY_KEY_HEADER],
+    allowedHeaders: [
+      'Authorization',
+      'Content-Type',
+      'Accept-Language',
+      IDEMPOTENCY_KEY_HEADER,
+    ],
     exposedHeaders: ['Idempotent-Replayed', 'Retry-After'],
   });
   (app.getHttpAdapter().getInstance() as Express).disable('x-powered-by');

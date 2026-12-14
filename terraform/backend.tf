@@ -214,7 +214,7 @@ resource "aws_apigatewayv2_api" "backend" {
   cors_configuration {
     allow_origins  = local.api_cors_origins
     allow_methods  = ["GET", "POST", "PUT", "PATCH", "DELETE"]
-    allow_headers  = ["authorization", "content-type", "idempotency-key"]
+    allow_headers  = ["authorization", "content-type", "accept-language", "idempotency-key"]
     expose_headers = ["idempotent-replayed", "retry-after"]
     max_age        = 600
   }

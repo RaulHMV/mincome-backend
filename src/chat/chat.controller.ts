@@ -13,7 +13,11 @@ import { PremiumGuard } from '../auth/premium.guard';
 import { UnauthenticatedError } from '../common/errors/api-error';
 import type { ChatResponseDto } from './chat.mapper';
 import { ChatService } from './chat.service';
-import { chatRequestSchema, type ChatRequestDto } from './dto/chat.dto';
+import {
+  chatRequestSchema,
+  languageFromHeader,
+  type ChatRequestDto,
+} from './dto/chat.dto';
 
 /** El historial (GET/DELETE /conversations) lo sirve ConversationsModule. */
 @Controller()
@@ -28,6 +32,7 @@ export class ChatController {
     @CurrentUser() user: AuthUser,
     @Body({ schema: chatRequestSchema }) dto: ChatRequestDto,
     @Headers('authorization') authorization: string | undefined,
+    @Headers('accept-language') acceptLanguage: string | undefined,
   ): Promise<ChatResponseDto> {
     // El mismo token que validó el autorizador (o el AuthGuard) viaja a la IA
     // para que consulte el API público a nombre del usuario.
@@ -35,6 +40,11 @@ export class ChatController {
     if (!token) {
       throw new UnauthenticatedError('Falta el token de sesión.');
     }
-    return this.chatService.chat(user, dto, `Bearer ${token}`);
+    const language = dto.language ?? languageFromHeader(acceptLanguage);
+    return this.chatService.chat(
+      user,
+      language ? { ...dto, language } : dto,
+      `Bearer ${token}`,
+    );
   }
 }
